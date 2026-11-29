@@ -8,7 +8,9 @@ system's own Wine:
     plugin (integration/batocera/xenia_manager_netplay.py) that reuses
     Batocera's Xenia Wine bottle, controller and hotkey setup.
   * HippOS: started from Xenia Manager (game page > Play with Xenia Netplay)
-    with HippOS's wine-proton runner.
+    through HippOS's own Xenia Canary launcher (same Wine setup as Canary).
+    It stays in /userdata/system, not /userdata/emulators, because HippOS's
+    updater prunes folders there that it doesn't manage.
 
 Saves, DLC and title updates are shared with the other Xenia builds.
 """
@@ -249,6 +251,12 @@ def _hippos_wine() -> tuple[Path, Path]:
     return Path("/opt/wine-builds/wine-proton/bin/wine"), P.USERDATA / "wine-bottles" / "xenia-netplay"
 
 
+# HippOS's own Xenia Canary launcher. It runs whatever XENIA_EXE names with
+# HippOS's wine-proton, DXVK/VKD3D and Xenia registry setup, so Netplay gets
+# exactly the same Wine environment as Canary.
+HIPPOS_CANARY_LAUNCHER = P.HIPPOS_EMULATORS / "xenia-canary" / "bin" / "xenia-canary"
+
+
 def _batocera_wine() -> tuple[Path, Path]:
     return Path("/usr/wine/wine-proton/bin/wine"), P.HOME / "wine-bottles" / "xbox360"
 
@@ -262,6 +270,12 @@ def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
         from . import xbox
         target = str(xbox.resolve_playlist(Path(rom)))
     cfg = prepare_config(rom)
+    args = ["--config", winpath(cfg), winpath(target)]
+    if P.detect_os() == "hippos" and HIPPOS_CANARY_LAUNCHER.is_file():
+        prefix = _hippos_wine()[1]
+        env = dict(os.environ, XENIA_EXE=str(exe), XENIA_HOME=str(P.NETPLAY_DIR), XENIA_PREFIX=str(prefix),
+                   VKD3D_SHADER_CACHE_PATH=str(P.USERDATA / "cache" / "xenia-netplay"))
+        return [str(HIPPOS_CANARY_LAUNCHER), *args], env
     wine, prefix = _hippos_wine() if P.detect_os() == "hippos" else _batocera_wine()
     if not wine.exists():
         raise RuntimeError(f"Wine was not found at {wine}.")
@@ -269,7 +283,7 @@ def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ, WINEPREFIX=str(prefix), WINEARCH="win64", WINEDEBUG="-all",
                SDL_JOYSTICK_HIDAPI="0", WINEDLLOVERRIDES="winemenubuilder.exe=;mscoree=d;mshtml=d",
                VKD3D_SHADER_CACHE_PATH=str(P.USERDATA / "cache" / "xenia-netplay"))
-    return [str(wine), str(exe), "--config", winpath(cfg), winpath(target)], env
+    return [str(wine), str(exe), *args], env
 
 
 def launch(rom: str) -> int:

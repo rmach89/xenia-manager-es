@@ -27,6 +27,7 @@ BACKUP_DIR = USERDATA / "saves" / "xenia-manager" / "backups"
 EXPORT_DIR = USERDATA / "saves" / "xenia-manager" / "exports"
 INBOX_DIR = USERDATA / "xbox360-content"               # drop DLC / TUs here
 ROMS_DIR = USERDATA / "roms" / "xbox360"
+HIPPOS_EMULATORS = USERDATA / "emulators"              # HippOS only
 NETPLAY_DIR = HOME / "xenia-netplay"                   # Xenia Netplay (installed by us, runs under Wine)
 NETPLAY_TOML = NETPLAY_DIR / "xenia-canary-netplay.config.toml"
 DEFAULT_CONTENT_ROOT = USERDATA / "saves" / "xbox360"
@@ -85,15 +86,16 @@ def variants() -> tuple[Variant, ...]:
 @lru_cache(maxsize=1)
 def _host_variants() -> tuple[Variant, ...]:
     if detect_os() == "hippos":
-        emu = USERDATA / "emulators"
+        # HippOS keeps emulators in /userdata/emulators (bind-mounted at /opt/emulators):
+        #   <name>/emulator  the program files      <name>/current  runtime + config
+        # Its old regular "xenia" build now launches Xenia Canary.
+        emu = HIPPOS_EMULATORS
         edge_dir = HOME / "configs" / "xenia-edge"
         return (
             Variant("xenia-canary", "Xenia Canary", emu / "xenia-canary/current/xenia-canary.config.toml",
-                    emu / "xenia-canary/current/patches", Path("/opt/emulators/xenia-canary")),
-            Variant("xenia", "Xenia", emu / "xenia/current/xenia.config.toml",
-                    None, Path("/opt/emulators/xenia")),
+                    emu / "xenia-canary/current/patches", emu / "xenia-canary/emulator"),
             Variant("xenia-edge", "Xenia Edge", edge_dir / "xenia-edge.config.toml",
-                    edge_dir / "patches", Path("/opt/emulators/xenia-edge")),
+                    edge_dir / "patches", emu / "xenia-edge"),
         )
     bottle = HOME / "wine-bottles" / "xbox360"
     edge_dir = HOME / "configs" / "Xenia"
@@ -117,7 +119,7 @@ def variant(key: str) -> Optional[Variant]:
 def shipped_patch_dirs() -> list[Path]:
     """Read-only patch folders bundled with the OS image."""
     if detect_os() == "hippos":
-        return [Path("/opt/emulators/xenia-canary/emulator/patches")]
+        return [HIPPOS_EMULATORS / "xenia-canary/emulator/patches"]
     return [Path("/usr/xenia-canary/patches")]
 
 

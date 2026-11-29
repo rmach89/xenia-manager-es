@@ -90,6 +90,17 @@ On HippOS the service also runs the launch watcher. Keep it enabled
 (Batocera: **Main menu → System settings → Services**; HippOS: `hippos-services`).
 `bash /userdata/system/services/xenia_manager status` shows what's linked.
 
+### Where each system keeps Xenia
+
+| | Batocera | HippOS |
+|---|---|---|
+| Program files | `/usr/xenia-canary`, `/usr/xenia`, `/usr/bin/xenia-edge` | `/userdata/emulators/xenia-canary/emulator`, `/userdata/emulators/xenia-edge` |
+| Canary config | `/userdata/system/wine-bottles/xbox360/xenia-canary/` | `/userdata/emulators/xenia-canary/current/` |
+| Saves / DLC / updates | `/userdata/saves/xbox360` | `/userdata/saves/xbox360` |
+
+(HippOS bind-mounts `/userdata/emulators` at `/opt/emulators`; its old regular
+"Xenia" build now runs Xenia Canary.)
+
 ## How launching works
 
 You keep launching games from the normal EmulationStation list. Before every
@@ -134,7 +145,10 @@ Xenia builds, and game profiles, patches and the arcade unlock apply to it too.
   emulator menu doesn't list it, because that list comes from the read-only system
   file, so choose it in Xenia Manager.
 * **HippOS:** start Netplay games from Xenia Manager (game page → **Play with
-  Xenia Netplay**), using HippOS's wine-proton runner.
+  Xenia Netplay**). They run through HippOS's own Xenia Canary launcher, so Netplay
+  gets the same Wine setup (wine-proton, DXVK/VKD3D) as Canary. Netplay lives in
+  `/userdata/system/xenia-netplay` rather than `/userdata/emulators`, because
+  HippOS's updater removes folders there that it doesn't manage.
 
 Removing Netplay (or uninstalling Xenia Manager) switches any game set to Netplay
 back to the system default.
@@ -217,6 +231,7 @@ Pure Python 3.11+, with pygame for the UI. Run the tests from the repo root:
 ```bash
 python3 tests/test_core.py
 python3 tests/test_v12.py        # Netplay plugin (stand-in batocera-launch), GPD, online data
+python3 tests/test_hippos.py     # HippOS paths and Netplay launch
 python3 tests/test_ui_smoke.py   # uses a stand-in pygame, no display needed
 ```
 

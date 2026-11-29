@@ -44,7 +44,7 @@ if ! python3 -c 'import pygame' >/dev/null 2>&1; then
 fi
 
 xenia_found=0
-for p in /usr/xenia /usr/xenia-canary /usr/bin/xenia-edge /opt/emulators/xenia /opt/emulators/xenia-canary /opt/emulators/xenia-edge; do
+for p in /usr/xenia /usr/xenia-canary /usr/bin/xenia-edge /userdata/emulators/xenia-canary /userdata/emulators/xenia-edge; do
     [ -e "$p" ] && xenia_found=1
 done
 [ "${xenia_found}" -eq 1 ] || warn "No Xenia build found on this system. Xenia Manager uses the Xenia that ships with ${OS_LABEL}."
