@@ -97,7 +97,7 @@ On HippOS the service also runs the launch watcher. Keep it enabled
 |---|---|---|
 | Program files | `/usr/xenia-canary`, `/usr/xenia`, `/usr/bin/xenia-edge` | `/userdata/emulators/xenia-canary/emulator`, `/userdata/emulators/xenia-edge` |
 | Canary config | `/userdata/system/wine-bottles/xbox360/xenia-canary/` | `/userdata/emulators/xenia-canary/current/` |
-| Edge config | `/userdata/system/configs/Xenia/` | `/userdata/system/configs/xenia-edge/` (also found in `~/.local/share/Xenia` or next to the program, if Edge was started some other way) |
+| Edge config | `/userdata/system/configs/Xenia/` | `/userdata/emulators/xenia-edge/current/` (program in `/userdata/emulators/xenia-edge/emulator`); `/userdata/system/configs/xenia-edge/` and `~/.local/share/Xenia` are checked too |
 | Saves / DLC / updates | `/userdata/saves/xbox360` | `/userdata/saves/xbox360` |
 
 (HippOS bind-mounts `/userdata/emulators` at `/opt/emulators`; its old regular
@@ -242,11 +242,13 @@ made in EmulationStation shows up here too. On HippOS the system default is Xeni
 * **Compatibility:** Canary ratings (Playable / Gameplay / Loads / Unplayable) and
   Netplay ratings from the community trackers, refreshed weekly or with **Update
   online data**.
-* **Gamer profiles:** gamerscore and per-game achievements for each Xenia profile,
-  plus backup (profile only, or profile with all its saves), export to USB and
-  import. Profiles are shown by ID; reading gamertags would need a console key
-  this project doesn't ship. Profiles are looked for in every content folder a
-  Xenia build uses, so one made in Edge shows up even if Edge keeps its own.
+* **Gamer profiles:** **Create a gamer profile** with an on-screen keyboard (or a
+  real one); it works in Canary, Edge and Netplay alike. Profiles made inside
+  Xenia show up too, with their gamertag, gamerscore and per-game achievements.
+  Backup (profile only, or profile with all its saves), export to USB and
+  import. Profiles are looked for in every content folder a Xenia build uses.
+  From a terminal: `xenia-manager gamer-profiles` and
+  `xenia-manager gamer-profiles create "Gamertag"`.
 * **Optimized settings:** a game's **Game settings → Apply community optimized
   settings** adds the recommended settings for that game to its profile.
 

@@ -146,6 +146,80 @@ class Dialog:
                 app.call(cb)
 
 
+class TextInput(Dialog):
+    """On-screen keyboard for a controller; a real keyboard types directly.
+
+    Controller: D-pad picks a key, A types it, B deletes (or cancels when
+    empty), X switches upper/lower case. Keyboard: type, Backspace deletes,
+    Enter finishes, Esc cancels.
+    """
+
+    ROWS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789"]
+    SPACE, DELETE, DONE, CANCEL = "Space", "Delete", "Done", "Cancel"
+    SPECIAL = [SPACE, DELETE, DONE, CANCEL]
+
+    def __init__(self, title: str, text: str, on_done: Callable[[str], Any],
+                 value: str = "", max_len: int = 15, allowed: Optional[Callable[[str], bool]] = None):
+        super().__init__(title, text, [("Done", None)])
+        self.value, self.on_done, self.max_len = value, on_done, max_len
+        self.allowed = allowed or (lambda ch: ch.isalnum() or ch == " ")
+        self.lower = False
+        self.row, self.col = 0, 0
+
+    def grid(self) -> list[list[str]]:
+        rows = [list(r.lower() if self.lower else r) for r in self.ROWS]
+        return rows + [self.SPECIAL]
+
+    def type(self, ch: str) -> None:
+        if len(self.value) < self.max_len and self.allowed(ch):
+            self.value += ch
+
+    def finish(self, app: "App") -> None:
+        self.closed = True
+        app.call(lambda: self.on_done(self.value))
+
+    def handle(self, app: "App", action: str) -> None:
+        g = self.grid()
+        if action in (UP, DOWN):
+            self.row = (self.row + (-1 if action == UP else 1)) % len(g)
+            self.col = min(self.col, len(g[self.row]) - 1)
+        elif action in (LEFT, RIGHT):
+            self.col = (self.col + (-1 if action == LEFT else 1)) % len(g[self.row])
+        elif action == OPTIONS:
+            self.lower = not self.lower
+        elif action == BACK:
+            if self.value:
+                self.value = self.value[:-1]
+            else:
+                self.closed = True
+        elif action == ACCEPT:
+            key = g[self.row][self.col]
+            if key == self.SPACE:
+                self.type(" ")
+            elif key == self.DELETE:
+                self.value = self.value[:-1]
+            elif key == self.DONE:
+                self.finish(app)
+            elif key == self.CANCEL:
+                self.closed = True
+            else:
+                self.type(key)
+
+    def key(self, app: "App", ev) -> Optional[str]:
+        """A real keyboard key; returns a navigation action or None."""
+        if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.finish(app)
+        elif ev.key == pygame.K_ESCAPE:
+            self.closed = True
+        elif ev.key == pygame.K_BACKSPACE:
+            self.value = self.value[:-1]
+        elif ev.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
+            return KEYMAP[ev.key]
+        elif getattr(ev, "unicode", "") and ev.unicode.isprintable():
+            self.type(ev.unicode)
+        return None
+
+
 class Task(Dialog):
     """Runs work on a thread with a progress bar; result goes to on_done."""
 
@@ -297,6 +371,9 @@ class App:
     def confirm(self, title: str, text: str, yes: Callable, yes_label: str = "Yes") -> None:
         self.dialog = Dialog(title, text, [(yes_label, yes), ("Cancel", None)])
 
+    def ask_text(self, title: str, text: str, on_done: Callable[[str], Any], **kw) -> None:
+        self.dialog = TextInput(title, text, on_done, **kw)
+
     def task(self, title: str, work, on_done=None) -> None:
         self.dialog = Task(title, work, on_done)
 
@@ -338,6 +415,14 @@ class App:
             elif t == pygame.VIDEORESIZE and not self.bigscreen:
                 self.surf = pygame.display.set_mode((max(800, ev.w), max(500, ev.h)), pygame.RESIZABLE)
                 self._fonts()
+            elif t == pygame.KEYDOWN and isinstance(self.dialog, TextInput):
+                d = self.dialog
+                a = d.key(self, ev)
+                if a:
+                    acts.append(a)
+                elif d.closed and self.dialog is d:
+                    self.dialog = None
+                    self.refresh()
             elif t == pygame.KEYDOWN:
                 a = KEYMAP.get(ev.key)
                 if ev.key == pygame.K_q and (ev.mod & pygame.KMOD_CTRL):
@@ -563,6 +648,9 @@ class App:
         x, y = (W - dw) // 2, (H - dh) // 2
         pygame.draw.rect(s, PANEL, (x, y, dw, dh), border_radius=14)
         col = ERR if d.title.startswith("!") else TEXT
+        if isinstance(d, TextInput):
+            self._draw_text_input(d)
+            return
         self._text(self.f_title, d.title.lstrip("! "), col, (x + 30, y + 20), dw - 60)
         ty = y + int(rh * 1.6)
         for ln in lines:
@@ -589,6 +677,50 @@ class App:
             pygame.draw.rect(s, ROW_SEL if i == d.sel else ROW, (bx, y + dh - rh * 1.3, bw, rh), border_radius=8)
             self._text(self.f_row, label, TEXT, (bx + 20, y + dh - rh * 1.3 + (rh - self.f_row.get_height()) // 2))
             bx -= 16
+
+    def _draw_text_input(self, d: TextInput) -> None:
+        s = self.surf
+        W, H = s.get_size()
+        rh = self.row_h
+        grid = d.grid()
+        cols = max(len(r) for r in grid[:-1])
+        key = int(rh * 1.15)
+        gap = 8
+        dw = min(W - 60, max(int(rh * 18), cols * (key + gap) + 60))
+        lines = self._wrap(d.text, self.f_small, dw - 60)[:4]
+        dh = int(rh * 1.6 + len(lines) * self.f_small.get_height() * 1.1 + rh * 1.5
+                 + len(grid) * (key + gap) + rh * 1.2)
+        x, y = (W - dw) // 2, max(10, (H - dh) // 2)
+        pygame.draw.rect(s, PANEL, (x, y, dw, dh), border_radius=14)
+        self._text(self.f_title, d.title, TEXT, (x + 30, y + 16), dw - 60)
+        ty = y + int(rh * 1.4)
+        for ln in lines:
+            self._text(self.f_small, ln, DIM, (x + 30, ty), dw - 60)
+            ty += int(self.f_small.get_height() * 1.1)
+        # the text typed so far
+        ty += 6
+        pygame.draw.rect(s, ROW, (x + 30, ty, dw - 60, rh * 1.1), border_radius=8)
+        cursor = "_" if int(time.monotonic() * 2) % 2 == 0 else " "
+        self._text(self.f_row, d.value + cursor, TEXT,
+                   (x + 44, ty + (rh * 1.1 - self.f_row.get_height()) // 2), dw - 90)
+        self._text(self.f_small, f"{len(d.value)}/{d.max_len}", DIM, (x + dw - 44, ty + rh * 0.3), right=True)
+        ty += int(rh * 1.5)
+        # keys
+        for r, row in enumerate(grid):
+            if r == len(grid) - 1:
+                kw = (dw - 60 - gap * (len(row) - 1)) // len(row)
+            else:
+                kw = key
+            rx = x + 30
+            for c, label in enumerate(row):
+                sel = r == d.row and c == d.col
+                pygame.draw.rect(s, ROW_SEL if sel else ROW, (rx, ty, kw, key), border_radius=8)
+                lw_ = self.f_row.size(label)[0]
+                self._text(self.f_row, label, TEXT, (rx + (kw - lw_) // 2, ty + (key - self.f_row.get_height()) // 2))
+                rx += kw + gap
+            ty += key + gap
+        self._text(self.f_small, "A Type   B Delete   X Upper/lower case   (or use a keyboard)", DIM,
+                   (x + 30, ty + 6), dw - 60)
 
     # ---- main loop ----
     def run(self) -> int:

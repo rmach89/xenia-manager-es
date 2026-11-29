@@ -130,6 +130,23 @@ def _cmd_status(a) -> int:
     return 0
 
 
+def _cmd_gamer(a) -> int:
+    from . import gamer
+    if a.action == "create":
+        if not a.gamertag:
+            raise SystemExit("create needs a gamertag")
+        try:
+            p = gamer.create_profile(" ".join(a.gamertag))
+        except ValueError as e:
+            raise SystemExit(str(e))
+        print(f"Created {p.label} ({p.xuid}) in {p.content_root}")
+        return 0
+    for p in gamer.profiles():
+        gs, total = p.gamerscore()
+        print(f"{p.xuid}  {p.gamertag or '?':15}  {gs}/{total} G  {p.content_root}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="xenia-manager", description="Xenia Manager for Batocera / HippOS")
     ap.add_argument("--version", action="version", version=__version__)
@@ -187,6 +204,11 @@ def main(argv=None) -> int:
 
     s = sub.add_parser("online-data", help="download compatibility ratings and the optimized-settings list")
     s.set_defaults(fn=_cmd_online)
+
+    s = sub.add_parser("gamer-profiles", help="list gamer profiles, or create one")
+    s.add_argument("action", nargs="?", choices=["list", "create"], default="list")
+    s.add_argument("gamertag", nargs="*")
+    s.set_defaults(fn=_cmd_gamer)
 
     s = sub.add_parser("status", help="show detected Xenia builds and paths")
     s.set_defaults(fn=_cmd_status)

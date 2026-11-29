@@ -135,19 +135,21 @@ def _first_file(candidates: list[Path]) -> Path:
 def _hippos_edge_toml() -> Path:
     """Where Xenia Edge keeps its config on this HippOS install.
 
-    Edge reads <storage_root>/xenia-edge.config.toml. HippOS's launcher
-    passes --storage_root=/userdata/system/configs/xenia-edge, but a build
-    started some other way (desktop, portable.txt next to the program, or no
-    storage root at all, which means ~/.local/share/Xenia) keeps it
-    elsewhere, so look in each of those places.
+    HippOS installs Edge in /userdata/emulators/xenia-edge like Canary
+    (emulator/ the program, current/ its config and runtime), so that comes
+    first. Edge reads <storage_root>/xenia-edge.config.toml, so a build
+    started another way (portable.txt next to the program, or no storage
+    root at all, i.e. ~/.local/share/Xenia) is looked for too.
     """
     name = "xenia-edge.config.toml"
     edge = HIPPOS_EMULATORS / "xenia-edge"
     return _first_file([
-        HOME / "configs" / "xenia-edge" / name,
         edge / "current" / name,
+        edge / "emulator" / name,
+        edge / "emulator" / "bin" / name,
         edge / "bin" / name,
         edge / name,
+        HOME / "configs" / "xenia-edge" / name,
         HOME / ".local" / "share" / "Xenia" / name,
         HOME / "configs" / "Xenia" / name,
     ])
@@ -155,9 +157,9 @@ def _hippos_edge_toml() -> Path:
 
 def _hippos_edge_marker() -> Path:
     edge = HIPPOS_EMULATORS / "xenia-edge"
-    return _first_file([edge / "bin" / "xenia-edge", edge / "xenia-edge",
-                        edge / "emulator" / "bin" / "xenia-edge",
-                        Path("/usr/bin/xenia-edge"), edge])
+    return _first_file([edge / "emulator" / "bin" / "xenia-edge", edge / "emulator" / "xenia-edge",
+                        edge / "bin" / "xenia-edge", edge / "xenia-edge",
+                        Path("/usr/bin/xenia-edge"), edge / "emulator", edge])
 
 
 def _host_variants() -> tuple[Variant, ...]:

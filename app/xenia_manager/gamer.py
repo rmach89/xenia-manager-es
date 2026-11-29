@@ -2,16 +2,24 @@
 
 Xenia keeps each profile at
     <content_root>/<XUID>/FFFE07D1/00010000/<XUID>/
-        Account          encrypted profile info (not read here)
+        Account          profile info (gamertag...), encrypted
         FFFE07D1.gpd     dashboard: one entry per game played
         <TitleID>.gpd    that game's achievements
 GPD files use the XDBF container (documented by the Free60 project).
-Profiles are listed by their XUID; reading the gamertag would need the
-console's Account key, which this project deliberately doesn't ship.
+
+The Account file is read and written exactly as Xenia does it
+(src/xenia/kernel/xam/profile_manager.cc, BSD licence): HMAC-SHA1 with
+Xenia's account key, then RC4. A profile made here is one Xenia Canary, Edge
+and Netplay all load, and one made in any of them shows its gamertag here.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
+import re
+import secrets
 import struct
 import time
 import zipfile
@@ -28,6 +36,75 @@ FLAG_EARNED = 0x00020000
 FLAG_EARNED_ONLINE = 0x00010000
 FLAG_SHOW_UNACHIEVED = 0x00000008
 FILETIME_EPOCH = 116444736000000000
+
+# ---- Account file ----------------------------------------------------------------
+# Key 0x19 from Xenia's crypto_utils.cc (retail, then devkit); both are tried
+# when reading, like Xenia does.
+ACCOUNT_KEYS = (bytes.fromhex("E1BC159C73B1EAE9AB3170F3AD47EBF3"),
+                bytes.fromhex("DAB69AD98E28764F977EE2487E4F3F68"))
+ACCOUNT_INFO_SIZE = 0x17C          # X_XAMACCOUNTINFO
+ACCOUNT_FILE_SIZE = ACCOUNT_INFO_SIZE + 0x18
+GAMERTAG_OFFSET, GAMERTAG_CHARS = 8, 0x10
+GAMERTAG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$")   # Xenia's IsGamertagValid
+
+
+def _rc4(key: bytes, data: bytes) -> bytes:
+    sbox = list(range(256))
+    j = 0
+    for i in range(256):
+        j = (j + sbox[i] + key[i % len(key)]) & 0xFF
+        sbox[i], sbox[j] = sbox[j], sbox[i]
+    out = bytearray(len(data))
+    i = j = 0
+    for n, b in enumerate(data):
+        i = (i + 1) & 0xFF
+        j = (j + sbox[i]) & 0xFF
+        sbox[i], sbox[j] = sbox[j], sbox[i]
+        out[n] = b ^ sbox[(sbox[i] + sbox[j]) & 0xFF]
+    return bytes(out)
+
+
+def _hmac(key: bytes, data: bytes) -> bytes:
+    return hmac.new(key, data, hashlib.sha1).digest()
+
+
+def decrypt_account(data: bytes) -> Optional[bytes]:
+    """The 0x17C-byte account info from an Account file, or None."""
+    if len(data) < ACCOUNT_FILE_SIZE:
+        return None
+    for key in ACCOUNT_KEYS:
+        rc4_key = _hmac(key, data[:0x10])[:0x10]
+        plain = _rc4(rc4_key, data[0x10:ACCOUNT_FILE_SIZE])      # confounder + info
+        if _hmac(key, plain)[:0x10] == data[:0x10]:
+            return plain[8:]
+    return None
+
+
+def encrypt_account(info: bytes) -> bytes:
+    """An Account file holding the given account info (retail key)."""
+    assert len(info) == ACCOUNT_INFO_SIZE
+    key = ACCOUNT_KEYS[0]
+    plain = os.urandom(8) + info                              # random confounder
+    digest = _hmac(key, plain)[:0x10]
+    return digest + _rc4(_hmac(key, digest)[:0x10], plain)
+
+
+def account_gamertag(info: bytes) -> str:
+    raw = info[GAMERTAG_OFFSET:GAMERTAG_OFFSET + GAMERTAG_CHARS * 2]
+    return raw.decode("utf-16-be", "replace").split("\0", 1)[0]
+
+
+def new_account_info(gamertag: str) -> bytes:
+    """Account info as Xenia's CreateAccount makes it: only the gamertag set;
+    Xenia fills in the rest (country, language, ...) the first time it loads it."""
+    info = bytearray(ACCOUNT_INFO_SIZE)
+    tag = gamertag[:GAMERTAG_CHARS - 1].encode("utf-16-be")
+    info[GAMERTAG_OFFSET:GAMERTAG_OFFSET + len(tag)] = tag
+    return bytes(info)
+
+
+def valid_gamertag(name: str) -> bool:
+    return 1 <= len(name) <= 15 and bool(GAMERTAG_RE.match(name))
 
 
 @dataclass
@@ -57,6 +134,18 @@ class TitleStats:
 class Profile:
     xuid: str
     path: Path            # .../<XUID>/FFFE07D1/00010000/<XUID>
+
+    @property
+    def gamertag(self) -> Optional[str]:
+        try:
+            info = decrypt_account((self.path / "Account").read_bytes())
+        except OSError:
+            return None
+        return (account_gamertag(info) or None) if info else None
+
+    @property
+    def label(self) -> str:
+        return self.gamertag or f"Profile {self.xuid}"
 
     @property
     def content_root(self) -> Path:
@@ -177,6 +266,38 @@ def profiles(root: Optional[Path] = None) -> list[Profile]:
                     seen.add(xuid)
                     out.append(Profile(xuid, prof))
     return out
+
+
+def new_xuid(taken: set[str]) -> str:
+    """An offline XUID like Xenia's GenerateXuid: 0xE03 in the top bits."""
+    while True:
+        x = f"{(0xE03 << 52) + secrets.randbelow(1 << 31):016X}"
+        if x not in taken:
+            return x
+
+
+def create_profile(gamertag: str, root: Optional[Path] = None) -> Profile:
+    """Make a gamer profile every Xenia build can sign in with.
+
+    It goes in the shared content folder (where Canary, Edge and Netplay all
+    look), laid out exactly like a profile Xenia makes itself.
+    """
+    gamertag = gamertag.strip()
+    if not valid_gamertag(gamertag):
+        raise ValueError("A gamertag is 1-15 letters, numbers and single spaces, "
+                         "and starts with a letter.")
+    existing = profiles()
+    if any((p.gamertag or "").lower() == gamertag.lower() for p in existing):
+        raise ValueError(f"There's already a profile called {gamertag}.")
+    root = root or P.content_root()
+    taken = {p.xuid for p in existing}
+    if root.is_dir():
+        taken |= {d.name.upper() for d in root.iterdir()}
+    xuid = new_xuid(taken)
+    path = root / xuid / DASH / PROFILE_TYPE / xuid
+    path.mkdir(parents=True)
+    (path / "Account").write_bytes(encrypt_account(new_account_info(gamertag)))
+    return Profile(xuid, path)
 
 
 def achievements_for(title_id: str) -> list[tuple[Profile, list[Achievement]]]:

@@ -935,20 +935,40 @@ class GamerProfilesScreen(Screen):
     def build(self) -> None:
         app = self.app
         profs = gamer.profiles()
-        self.subtitle = "Profiles Xenia created. Shown by profile ID (XUID)."
-        self.items = []
+        self.subtitle = "Profiles work in every Xenia build: Canary, Edge and Netplay."
+        self.items = [Item("Create a gamer profile", self._create,
+                           hint="Pick a gamertag; every Xenia build can sign in with it. "
+                                "Profiles made inside Xenia show up here too.")]
+        if profs:
+            self.items.append(Item("Profiles", header=True))
         for p in profs:
             gs, total = p.gamerscore()
-            self.items.append(Item(f"Profile {p.xuid}", (lambda p=p: app.push(GamerProfileScreen(app, p))),
-                                   value=(lambda gs=gs, t=total, n=len(p.titles()): f"{gs} / {t} G  |  {n} game(s)")))
+            self.items.append(Item(p.label, (lambda p=p: app.push(GamerProfileScreen(app, p))),
+                                   value=(lambda gs=gs, t=total, n=len(p.titles()): f"{gs} / {t} G  |  {n} game(s)"),
+                                   hint=f"Profile ID {p.xuid}  |  {p.path.parents[3]}"))
         if not profs:
             self.items.append(Item("No profiles yet", enabled=False,
-                                   hint="Create a profile inside Xenia (Guide button), then it shows up here."))
+                                   hint="Create one above, or inside Xenia (Guide button)."))
         self.items += [
             Item("Tools", header=True),
             Item("Import a profile from a zip...", lambda: app.push(FileBrowser(
                 app, P.BACKUP_DIR / "profiles" if (P.BACKUP_DIR / "profiles").is_dir() else P.USERDATA, self._import))),
         ]
+
+    def _create(self) -> None:
+        def done(name: str) -> None:
+            name = name.strip()
+            if not name:
+                return
+            prof = gamer.create_profile(name)
+            self.app.message("Profile created",
+                             f"{name} is ready. Sign in with it from the Guide button in any Xenia build; "
+                             f"the first build to load it fills in the rest of its details.\n\n"
+                             f"Profile ID {prof.xuid}")
+        self.app.ask_text("Create a gamer profile",
+                          "Gamertag: up to 15 letters and numbers, starting with a letter. "
+                          "Single spaces are fine.", done,
+                          allowed=lambda ch: ch.isascii() and (ch.isalnum() or ch == " "))
 
     def _import(self, path: Path) -> None:
         self.app.confirm("Import profile", f"Import {path.name}?\nExisting files for that profile are backed up first.",
@@ -960,7 +980,7 @@ class GamerProfileScreen(Screen):
     def __init__(self, app: App, profile: gamer.Profile):
         super().__init__(app)
         self.profile = profile
-        self.title = f"Profile {profile.xuid}"
+        self.title = profile.label
 
     def build(self) -> None:
         app, p = self.app, self.profile

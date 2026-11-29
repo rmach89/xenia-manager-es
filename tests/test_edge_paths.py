@@ -33,9 +33,11 @@ def edge():
 
 emu = P.USERDATA / "emulators"
 std = P.HOME / "configs" / "xenia-edge" / "xenia-edge.config.toml"
+cur = emu / "xenia-edge" / "current" / "xenia-edge.config.toml"
 
-# nothing yet: the place HippOS's launcher uses
-check(edge().toml == std and not edge().installed and not edge().initialised, edge())
+# nothing yet: /userdata/emulators/xenia-edge/current, like Canary
+check(edge().toml == cur and not edge().installed and not edge().initialised, edge())
+check(edge().patches_dir == cur.parent / "patches")
 
 # HippOS ships Edge as /userdata/emulators/xenia-edge/bin/xenia-edge
 (emu / "xenia-edge" / "bin").mkdir(parents=True)
@@ -53,11 +55,20 @@ check(xdg / "content" not in P.content_roots())           # not there yet
 (xdg / "content").mkdir()
 check(P.content_roots()[-1] == xdg / "content" or xdg / "content" in P.content_roots(), P.content_roots())
 
-# once the front end has launched it, its own config wins
+# the launcher's config in /userdata/system/configs is found too
 std.parent.mkdir(parents=True)
 std.write_text('[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"))
 check(edge().toml == std and edge().initialised)
 check(P.content_root() == P.USERDATA / "saves" / "xbox360")
+
+# HippOS's own layout, /userdata/emulators/xenia-edge/{emulator,current}, comes first
+(emu / "xenia-edge" / "emulator" / "bin").mkdir(parents=True)
+(emu / "xenia-edge" / "emulator" / "bin" / "xenia-edge").write_text("#!/bin/sh\n")
+check(edge().installed_marker == emu / "xenia-edge" / "emulator" / "bin" / "xenia-edge")
+cur.parent.mkdir(parents=True)
+cur.write_text('[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"))
+check(edge().toml == cur and edge().initialised and edge().patches_dir == cur.parent / "patches", edge())
+cur.unlink()
 
 # relative content_root is relative to the storage root (the config's folder)
 (xdg / "xenia-edge.config.toml").write_text('[Storage]\ncontent_root = "mycontent"\n')
