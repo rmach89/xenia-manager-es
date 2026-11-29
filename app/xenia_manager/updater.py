@@ -69,6 +69,12 @@ def update(ref: Optional[str] = None) -> str:
     finally:
         os.unlink(path)
     out = (r.stdout or "") + (r.stderr or "")
+    try:
+        P.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(P.INSTALL_LOG, "a", encoding="utf-8") as fh:
+            fh.write(f"--- update from {ref} ---\n{out}\n")
+    except OSError:
+        pass
     if r.returncode != 0:
         raise RuntimeError(out.strip().splitlines()[-1] if out.strip() else "The installer failed.")
     return out

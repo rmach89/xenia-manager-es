@@ -45,6 +45,11 @@ pyi() {
     PYTHONPATH="${APP_DIR}" python3 -m xenia_manager.integration "$@" >/dev/null 2>&1 || true
 }
 
+LOGS_DIR="${USERDATA}/system/logs"
+mkdir -p "${LOGS_DIR}"
+exec > >(tee >(sed -u 's/\x1b\[[0-9;]*m//g' >>"${LOGS_DIR}/xenia-manager-install.log")) 2>&1
+echo "--- uninstall $(date '+%Y-%m-%d %H:%M:%S') ---"
+
 echo "==> Undoing any settings left by an interrupted game"
 pyx recover
 
@@ -89,7 +94,8 @@ if [ "${PURGE}" -eq 1 ]; then
         echo "    Switched-off DLC / title updates moved to ${USERDATA}/saves/xenia-manager/disabled-content"
     fi
     rm -rf "${DATA_DIR}"
-    echo "==> Profiles and caches deleted"
+    rm -f "${LOGS_DIR}"/xenia-manager.log* "${LOGS_DIR}"/xenia-manager-hook.log* "${LOGS_DIR}"/xenia-manager-watch.log*
+    echo "==> Profiles, caches and logs deleted (this uninstall is recorded in ${LOGS_DIR}/xenia-manager-install.log)"
 else
     echo "    Profiles kept in ${DATA_DIR} (reinstall to use them again)"
 fi

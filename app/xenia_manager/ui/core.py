@@ -3,11 +3,11 @@ keyboard or mouse. Works fullscreen (Big Screen mode) or in a window (F1)."""
 
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import threading
 import time
-import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -163,8 +163,8 @@ class Task(Dialog):
             try:
                 res = work(report)
                 self.q.put(("ok", res))
-            except Exception as e:  # shown to the user
-                traceback.print_exc()
+            except Exception as e:  # shown to the user, details in the log
+                logging.getLogger("xenia-manager").exception("%s failed", title)
                 self.q.put(("err", e))
         threading.Thread(target=runner, daemon=True).start()
 
@@ -269,7 +269,7 @@ class App:
         try:
             fn()
         except Exception as e:
-            traceback.print_exc()
+            logging.getLogger("xenia-manager").exception("UI action failed")
             self.message("Something went wrong", str(e), error=True)
         if self.stack and self.dialog is None:
             self.stack[-1].on_resume()

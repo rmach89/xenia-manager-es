@@ -34,6 +34,12 @@ else
 fi
 [ -d "${USERDATA}" ] && [ -w "${USERDATA}" ] || die "${USERDATA} is not writable."
 
+# Keep a copy of everything printed in the system log folder.
+LOGS_DIR="${USERDATA}/system/logs"
+mkdir -p "${LOGS_DIR}"
+exec > >(tee >(sed -u 's/\x1b\[[0-9;]*m//g' >>"${LOGS_DIR}/xenia-manager-install.log")) 2>&1
+echo "--- install $(date '+%Y-%m-%d %H:%M:%S') ---"
+
 say "Installing Xenia Manager on ${OS_LABEL}"
 
 command -v python3 >/dev/null 2>&1 || die "python3 was not found."

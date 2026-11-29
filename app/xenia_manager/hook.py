@@ -29,15 +29,18 @@ _MISSING_TAG = "__xm_missing__"
 POLL = 0.02
 
 
-def setup_logging() -> None:
+def setup_logging(source: str = "") -> None:
+    """Log to /userdata/system/logs/xenia-manager.log (rotated at 1 MB)."""
     P.ensure_data_dirs()
-    try:
-        if P.LOG_FILE.exists() and P.LOG_FILE.stat().st_size > 1_000_000:
-            P.LOG_FILE.rename(P.LOG_FILE.with_suffix(".log.1"))
-    except OSError:
-        pass
+    for f in (P.LOG_FILE, P.HOOK_LOG, P.WATCH_LOG, P.INSTALL_LOG):
+        try:
+            if f.exists() and f.stat().st_size > 1_000_000:
+                f.replace(f.with_name(f.name + ".1"))
+        except OSError:
+            pass
+    tag = f" [{source}]" if source else ""
     logging.basicConfig(filename=str(P.LOG_FILE), level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(message)s")
+                        format=f"%(asctime)s %(levelname)s{tag} %(message)s")
 
 
 def _alive(pid: int) -> bool:
@@ -261,7 +264,7 @@ def find_launches() -> list[tuple[int, str, Optional[str]]]:
 
 
 def watch_forever() -> None:
-    setup_logging()
+    setup_logging("watch")
     recover_stale()
     log.info("watcher started (%s)", P.os_label())
     seen: set[int] = set()

@@ -12,6 +12,7 @@
 
 APP_DIR="/userdata/system/xenia-manager"
 DATA_DIR="/userdata/system/configs/xenia-manager"
+LOGS_DIR="/userdata/system/logs"
 INTEG="${APP_DIR}/integration"
 PIDFILE="/tmp/xenia-manager-watch.pid"
 export HOME="/userdata/system"
@@ -56,7 +57,7 @@ links() {
 
 do_link() {
     [ -d "${APP_DIR}/xenia_manager" ] || { echo "Xenia Manager is not installed"; return 1; }
-    mkdir -p "${DATA_DIR}"
+    mkdir -p "${DATA_DIR}" "${LOGS_DIR}"
     links | while IFS='|' read -r target source; do
         link "${target}" "${source}"
     done
@@ -79,7 +80,7 @@ watcher_running() {
 start_watcher() {
     watcher_running && return 0
     setsid env PYTHONPATH="${APP_DIR}" PYTHONDONTWRITEBYTECODE=1 \
-        python3 -m xenia_manager watch </dev/null >>"${DATA_DIR}/watch.out" 2>&1 &
+        python3 -m xenia_manager watch </dev/null >>"${LOGS_DIR}/xenia-manager-watch.log" 2>&1 &
     echo $! >"${PIDFILE}"
 }
 

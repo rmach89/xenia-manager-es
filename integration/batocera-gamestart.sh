@@ -11,12 +11,12 @@
 [ "$2" = "xbox360" ] || exit 0
 
 APP_DIR="/userdata/system/xenia-manager"
-DATA_DIR="/userdata/system/configs/xenia-manager"
+LOGS_DIR="/userdata/system/logs"
 [ -d "${APP_DIR}/xenia_manager" ] || exit 0
-mkdir -p "${DATA_DIR}"
+mkdir -p "${LOGS_DIR}"
 
 setsid env PYTHONPATH="${APP_DIR}" PYTHONDONTWRITEBYTECODE=1 \
     python3 -m xenia_manager hook --emulator "$3" --core "$4" --rom "$5" --pid "$PPID" \
-    </dev/null >>"${DATA_DIR}/hook.out" 2>&1 &
+    </dev/null >>"${LOGS_DIR}/xenia-manager-hook.log" 2>&1 &
 
 exit 0

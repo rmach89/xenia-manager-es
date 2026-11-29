@@ -181,7 +181,8 @@ switched-off items move to `/userdata/system/configs/xenia-manager/disabled-cont
 |---|---|
 | `/userdata/system/xenia-manager` | Program files |
 | `/userdata/system/xenia-netplay` | Xenia Netplay (if installed) |
-| `/userdata/system/configs/xenia-manager` | Profiles, game cache, patches, log |
+| `/userdata/system/configs/xenia-manager` | Profiles, game cache, patches |
+| `/userdata/system/logs/xenia-manager*.log` | Logs (main, game-start hook, HippOS watcher, install/update) |
 | `/userdata/saves/xenia-manager/backups` | Save backups |
 | `/userdata/saves/xenia-manager/exports` | Exported saves and profiles |
 | `/userdata/xbox360-content` | Drop folder for DLC / title updates |
@@ -218,7 +219,7 @@ xenia-manager online-data            refresh compatibility ratings / optimized-s
 
 ## Troubleshooting
 
-* **Settings don't apply:** check `/userdata/system/configs/xenia-manager/xenia-manager.log`.
+* **Settings don't apply:** check `/userdata/system/logs/xenia-manager.log`.
   The game needs a Title ID (shown on its page); `.zar` files only have one if it is
   in the file name, e.g. `Game [4D5307E6].zar`.
 * **Patches don't apply:** patches need Xenia Canary or Xenia Edge, and the right title update for the game.

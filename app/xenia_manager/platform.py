@@ -22,7 +22,11 @@ PROFILES_DIR = DATA_DIR / "profiles"
 DISABLED_CONTENT_DIR = DATA_DIR / "disabled-content"   # switched-off DLC / title updates
 PATCH_DB_DIR = DATA_DIR / "patches-db"                 # downloaded community patches
 RUN_DIR = DATA_DIR / "run"                             # launch-time restore state
-LOG_FILE = DATA_DIR / "xenia-manager.log"
+LOGS_DIR = HOME / "logs"                               # all logs live here (system log folder)
+LOG_FILE = LOGS_DIR / "xenia-manager.log"              # launches, applied settings, app errors
+HOOK_LOG = LOGS_DIR / "xenia-manager-hook.log"         # raw output of the Batocera game-start helper
+WATCH_LOG = LOGS_DIR / "xenia-manager-watch.log"       # raw output of the HippOS launch watcher
+INSTALL_LOG = LOGS_DIR / "xenia-manager-install.log"   # installer / updater / uninstaller output
 BACKUP_DIR = USERDATA / "saves" / "xenia-manager" / "backups"
 EXPORT_DIR = USERDATA / "saves" / "xenia-manager" / "exports"
 INBOX_DIR = USERDATA / "xbox360-content"               # drop DLC / TUs here
@@ -138,5 +142,11 @@ def content_root() -> Path:
 
 
 def ensure_data_dirs() -> None:
-    for d in (DATA_DIR, PROFILES_DIR, DISABLED_CONTENT_DIR, PATCH_DB_DIR, RUN_DIR):
+    for d in (DATA_DIR, PROFILES_DIR, DISABLED_CONTENT_DIR, PATCH_DB_DIR, RUN_DIR, LOGS_DIR):
         d.mkdir(parents=True, exist_ok=True)
+    # logs used to live in the config folder (before 1.2.2)
+    for old in ("xenia-manager.log", "xenia-manager.log.1", "hook.out", "watch.out"):
+        try:
+            (DATA_DIR / old).unlink()
+        except OSError:
+            pass

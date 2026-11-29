@@ -735,7 +735,7 @@ class StatusScreen(Screen):
             Item("Drop folder", value=lambda: str(P.INBOX_DIR)),
             Item("Profiles", value=lambda: str(P.PROFILES_DIR)),
             Item("Backups", value=lambda: str(P.BACKUP_DIR)),
-            Item("Log", value=lambda: str(P.LOG_FILE)),
+            Item("Logs", value=lambda: str(P.LOGS_DIR), hint=f"Main log: {P.LOG_FILE.name}"),
         ]
 
 

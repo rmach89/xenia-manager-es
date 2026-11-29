@@ -8,6 +8,8 @@ from .. import platform as P
 
 def run(bigscreen: bool = False, uninstall: bool = False) -> int:
     P.ensure_data_dirs()
+    from ..hook import setup_logging
+    setup_logging("ui")
     from .core import App
     from .screens import Home, UninstallScreen, background_update_check, scan_task
 

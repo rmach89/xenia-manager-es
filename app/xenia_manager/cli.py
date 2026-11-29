@@ -36,7 +36,7 @@ def _cmd_info(a) -> int:
 
 def _cmd_hook(a) -> int:
     from . import hook
-    hook.setup_logging()
+    hook.setup_logging("hook")
     hook.recover_stale()
     emu = None
     for cand in (a.core, a.emulator):
