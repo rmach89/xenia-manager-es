@@ -1,20 +1,23 @@
-"""Xenia Netplay (AdrianCassar/xenia-canary) support.
+"""Xenia Netplay (AdrianCassar/xenia-canary) support - native Linux build.
 
-Neither Batocera nor HippOS ships Netplay, so Xenia Manager installs it
-(see platform.netplay_paths for the folders). It is a Windows build and runs
-under the system's own Wine:
+Neither Batocera nor HippOS ships Netplay, so Xenia Manager installs it (see
+platform.netplay_paths for the folders). It uses Netplay's native Linux
+build; nothing runs under Wine:
 
-  * Batocera: as the emulator "xenia-netplay", through a small batocera-launch
-    plugin (integration/batocera/xenia_manager_netplay.py) that reuses
-    Batocera's Xenia Wine bottle, controller and hotkey setup.
+  * stable:  the latest Netplay release, built for Linux by this project's
+             GitHub Actions workflow (.github/workflows/build-netplay-linux.yml)
+             and published as a "netplay-linux-<tag>" release of
+             rmach89/xenia-manager-es. Upstream only publishes Windows
+             releases, but builds Linux in its own CI with the same recipe.
+  * nightly: upstream's newest Linux CI build, via nightly.link.
+
+How it starts:
+  * Batocera: as the emulator "xenia-netplay", through a batocera-launch
+    plugin that reuses Batocera's native Xenia Edge setup (Vulkan check,
+    controllers, hotkeys) and swaps in the Netplay program.
   * HippOS: as the emulator "xenia-netplay", through a launcher HippOS loads
-    from /userdata/emulators/xenia-netplay/hippos/launcher/ (linked to
-    integration/hippos/launcher/). It runs Netplay through HippOS's own Xenia
-    Canary launcher script (same Wine setup as Canary). It can also be started
-    straight from the app (game page > Play with Xenia Netplay now).
-    It lives in /userdata/emulators/xenia-netplay like HippOS's emulators.
-    HippOS's updater only prunes folders there that end in ".new" or carry
-    its own ".hippos-sha256" stamp, so we never use either.
+    from /userdata/emulators/xenia-netplay/hippos/launcher/. Also from the
+    app (game page > Play with Xenia Netplay now).
 
 Saves, DLC and title updates are shared with the other Xenia builds.
 """
@@ -24,7 +27,9 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import time
 import urllib.request
@@ -35,11 +40,15 @@ from typing import Any, Optional
 from . import library, patches, profiles, tomlio
 from . import platform as P
 
-REPO = "AdrianCassar/xenia-canary"
-LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+UPSTREAM = "AdrianCassar/xenia-canary"
+BUILDS_REPO = "rmach89/xenia-manager-es"              # where our Linux builds are published
+BUILDS_API = f"https://api.github.com/repos/{BUILDS_REPO}/releases?per_page=30"
+RELEASE_PREFIX = "netplay-linux-"
+ASSET = "xenia_canary_netplay_linux.zip"
 NIGHTLY_URL = ("https://nightly.link/AdrianCassar/xenia-canary/workflows/Orchestrator/"
-               "netplay_canary_experimental/xenia_canary_netplay_windows.zip")
+               "netplay_canary_experimental/xenia_canary_netplay_linux.zip.zip")
 PATCHES_ZIP = "https://github.com/AdrianCassar/Xenia-WebServices/archive/refs/heads/main.zip"
+BINARY = "xenia_canary_netplay"
 PATCH_DB = P.DATA_DIR / "patches-netplay"
 UNDO_NAME = ".xm-last-profile.json"
 # user files kept across updates (they live in the program folder on Batocera)
@@ -56,27 +65,222 @@ def _undo_file() -> Path:
     return _paths().home / UNDO_NAME
 
 
+# ---- install state ---------------------------------------------------------------
+
 def _migrate_legacy() -> None:
-    """HippOS: move a pre-1.2.3 install from /userdata/system/xenia-netplay
-    into /userdata/emulators/xenia-netplay (emulator/ + current/)."""
+    """HippOS: an install from before 1.2.3 sat in /userdata/system/xenia-netplay.
+    Its config and patches move to /userdata/emulators/xenia-netplay/current;
+    its program was the Windows build, which is no longer used."""
     n = _paths()
     old = P.LEGACY_NETPLAY_DIR
-    if not n.separate_home or not (old / ".xm-installed").is_file() or n.marker.exists():
+    if not n.separate_home or not (old / ".xm-installed").is_file():
         return
-    n.program.mkdir(parents=True, exist_ok=True)
     n.home.mkdir(parents=True, exist_ok=True)
-    for e in list(old.iterdir()):
-        if e.name == ".xm-installed":
-            continue
-        dest = (n.home if e.name in KEEP else n.program) / e.name
-        if dest.exists():
-            shutil.rmtree(dest) if dest.is_dir() and not dest.is_symlink() else dest.unlink()
-        shutil.move(str(e), str(dest))
-    shutil.move(str(old / ".xm-installed"), str(n.marker))
+    for name in KEEP:
+        src = old / name
+        dest = n.home / name
+        if src.exists() and not dest.exists():
+            shutil.move(str(src), str(dest))
     shutil.rmtree(old, ignore_errors=True)
-    _link_home(n)
-    link_hippos_launcher()
 
+
+def info() -> Optional[dict]:
+    """Install record: {'version', 'channel', 'platform', 'missing_libs', ...}."""
+    _migrate_legacy()
+    try:
+        return json.loads(_paths().marker.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def windows_build_left() -> bool:
+    """True when an older Xenia Manager installed Netplay's Windows build."""
+    inf = info()
+    return bool(inf) and inf.get("platform") != "linux"
+
+
+def installed() -> bool:
+    inf = info()
+    return bool(inf) and inf.get("platform") == "linux" and exe_path() is not None
+
+
+def exe_path() -> Optional[Path]:
+    """The native Netplay program."""
+    exe = _paths().program / BINARY
+    return exe if exe.is_file() else None
+
+
+def missing_libraries(exe: Optional[Path] = None) -> list[str]:
+    """Shared libraries the program needs that this system lacks (from ldd)."""
+    exe = exe or exe_path()
+    if exe is None or not shutil.which("ldd"):
+        return []
+    try:
+        out = subprocess.run(["ldd", str(exe)], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return sorted({ln.split("=>")[0].strip() for ln in out.splitlines() if "not found" in ln})
+
+
+# ---- downloads -------------------------------------------------------------------
+
+def _get(url: str, timeout: float = 60) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+def latest_release() -> tuple[str, str]:
+    """(upstream tag, download url) of the newest Linux build we publish."""
+    rels = json.loads(_get(BUILDS_API, 30))
+    best: Optional[tuple[tuple[int, ...], str, str]] = None
+    for rel in rels:
+        tag = rel.get("tag_name", "")
+        if not tag.startswith(RELEASE_PREFIX) or rel.get("draft"):
+            continue
+        url = next((a["browser_download_url"] for a in rel.get("assets", []) if a.get("name") == ASSET), None)
+        if not url:
+            continue
+        upstream = tag[len(RELEASE_PREFIX):]
+        key = tuple(int(x) for x in re.findall(r"\d+", upstream)) or (0,)
+        if best is None or key > best[0]:
+            best = (key, upstream, url)
+    if best is None:
+        raise RuntimeError("No Linux build of Xenia Netplay has been published yet. "
+                           "Try the nightly build, or check the project's Actions page.")
+    return best[1], best[2]
+
+
+def check_update() -> tuple[Optional[str], str]:
+    cur = (info() or {}).get("version")
+    tag, _ = latest_release()
+    return cur, tag
+
+
+def _download(url: str, progress=None) -> bytes:
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        total = int(resp.headers.get("Content-Length") or 0)
+        buf = io.BytesIO()
+        while chunk := resp.read(512 * 1024):
+            buf.write(chunk)
+            if progress:
+                progress(buf.tell(), total)
+    return buf.getvalue()
+
+
+def _extract(data: bytes, dest: Path) -> None:
+    """Unpack a build zip. nightly.link wraps the CI artifact in another zip,
+    and some archives put everything in one folder; handle both."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        zf.extractall(dest)
+    for _ in range(3):
+        entries = list(dest.iterdir())
+        if len(entries) == 1 and entries[0].is_dir():
+            inner = entries[0]
+            for e in inner.iterdir():
+                shutil.move(str(e), str(dest / e.name))
+            inner.rmdir()
+            continue
+        inner_zips = [e for e in entries if e.suffix == ".zip"]
+        if len(entries) == 1 and inner_zips:
+            data = inner_zips[0].read_bytes()
+            inner_zips[0].unlink()
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                zf.extractall(dest)
+            continue
+        break
+
+
+def install(channel: str = "stable", progress=None) -> str:
+    """Install or update Netplay's Linux build. Keeps its config and patches."""
+    if channel == "nightly":
+        tag, url = time.strftime("nightly-%Y%m%d"), NIGHTLY_URL
+    else:
+        tag, url = latest_release()
+    data = _download(url, progress)
+    _migrate_legacy()
+    n = _paths()
+    new = n.program.with_name(n.program.name + STAGING_SUFFIX)
+    if new.exists():
+        shutil.rmtree(new)
+    new.mkdir(parents=True)
+    _extract(data, new)
+    exe = new / BINARY
+    if not exe.is_file():
+        found = sorted(p for p in new.iterdir() if p.is_file() and p.name.startswith("xenia_canary") and not p.suffix)
+        if found:
+            found[0].rename(exe)
+    if not exe.is_file():
+        shutil.rmtree(new)
+        raise RuntimeError("The download didn't contain the Linux Xenia Netplay program.")
+    exe.chmod(exe.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)   # zips drop the exec bit
+    if n.program.is_dir():
+        if not n.separate_home:          # Batocera: user files sit next to the program
+            for name in KEEP:
+                src = n.program / name
+                if src.exists():
+                    dst = new / name
+                    if dst.exists():
+                        shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
+                    shutil.move(str(src), str(dst))
+        shutil.rmtree(n.program)
+    new.rename(n.program)
+    _prepare_home(n)
+    # the Windows build's Wine prefix (HippOS) is no longer needed
+    shutil.rmtree(P.USERDATA / "wine-bottles" / "xenia-netplay", ignore_errors=True)
+    missing = missing_libraries(n.program / BINARY)
+    n.marker.write_text(json.dumps({"version": tag, "channel": channel, "platform": "linux",
+                                    "installed": int(time.time()), "missing_libs": missing}))
+    link_hippos_launcher()
+    return tag
+
+
+def _prepare_home(n: P.NetplayPaths) -> None:
+    n.home.mkdir(parents=True, exist_ok=True)
+    n.patches.mkdir(exist_ok=True)
+    for old in n.home.glob("*.exe"):          # links to the old Windows build
+        if old.is_symlink():
+            old.unlink()
+
+
+def uninstall() -> None:
+    for folder in (_paths().root, P.LEGACY_NETPLAY_DIR):
+        if folder.exists():
+            shutil.rmtree(folder)
+    shutil.rmtree(P.USERDATA / "wine-bottles" / "xenia-netplay", ignore_errors=True)
+    profiles.set_system_emulator(None, only_if="xenia-netplay")
+    for prof in profiles.all_profiles():
+        if prof.emulator == "xenia-netplay":
+            prof.emulator = None
+            profiles.save(prof)
+            if prof.rom:
+                profiles.set_game_emulator(Path(prof.rom).name, None)
+
+
+def download_patches(progress=None) -> int:
+    """Netplay-specific patches from AdrianCassar/Xenia-WebServices."""
+    data = _download(PATCHES_ZIP, progress)
+    tmp = PATCH_DB.with_name("patches-netplay.xm-staging")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    n = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        for m in zf.infolist():
+            parts = m.filename.split("/")
+            if len(parts) == 3 and parts[1] == "patches" and parts[2].endswith(".patch.toml"):
+                (tmp / parts[2]).write_bytes(zf.read(m))
+                n += 1
+    if not n:
+        shutil.rmtree(tmp)
+        raise RuntimeError("No Netplay patches found in the download.")
+    if PATCH_DB.exists():
+        shutil.rmtree(PATCH_DB)
+    tmp.rename(PATCH_DB)
+    return n
+
+
+# ---- HippOS registration ------------------------------------------------------------
 
 LAUNCHER_NAME = "xenia_manager_netplay_launcher.py"
 
@@ -100,161 +304,7 @@ def link_hippos_launcher() -> bool:
     return True
 
 
-def _link_home(n: P.NetplayPaths) -> None:
-    """HippOS layout: current/ gets portable.txt, patches/ and a link to the
-    program, the way HippOS sets up Xenia Canary."""
-    n.home.mkdir(parents=True, exist_ok=True)
-    (n.home / "portable.txt").touch()
-    n.patches.mkdir(exist_ok=True)
-    if not n.separate_home:
-        return
-    for old in n.home.glob("*.exe"):
-        if old.is_symlink():
-            old.unlink()
-    exe = exe_path()
-    if exe:
-        (n.home / exe.name).symlink_to(exe)
-
-
-def info() -> Optional[dict]:
-    _migrate_legacy()
-    try:
-        return json.loads(_paths().marker.read_text())
-    except (OSError, ValueError):
-        return None
-
-
-def installed() -> bool:
-    return info() is not None and exe_path() is not None
-
-
-def exe_path() -> Optional[Path]:
-    """The Netplay program in the program folder."""
-    prog = _paths().program
-    if not prog.is_dir():
-        return None
-    exes = sorted(e for e in prog.glob("*.exe") if not e.is_symlink())
-    for e in exes:
-        if "netplay" in e.name.lower():
-            return e
-    for e in exes:
-        if "xenia" in e.name.lower():
-            return e
-    return None
-
-
-def _get(url: str, timeout: float = 60) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
-        return r.read()
-
-
-def latest_release() -> tuple[str, str]:
-    """(tag, download url) of the newest stable Netplay release."""
-    rel = json.loads(_get(LATEST_API, 30))
-    for a in rel.get("assets", []):
-        name = a.get("name", "").lower()
-        if name.endswith(".zip") and "netplay" in name and "wsasendto" not in name:
-            return rel.get("tag_name", "?"), a["browser_download_url"]
-    raise RuntimeError("The latest Netplay release has no Windows build.")
-
-
-def check_update() -> tuple[Optional[str], str]:
-    cur = (info() or {}).get("version")
-    tag, _ = latest_release()
-    return cur, tag
-
-
-def _download(url: str, progress=None) -> bytes:
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        total = int(resp.headers.get("Content-Length") or 0)
-        buf = io.BytesIO()
-        while chunk := resp.read(512 * 1024):
-            buf.write(chunk)
-            if progress:
-                progress(buf.tell(), total)
-    return buf.getvalue()
-
-
-def install(channel: str = "stable", progress=None) -> str:
-    """Install or update Netplay. Keeps its config, patches and portable.txt."""
-    if channel == "nightly":
-        tag, url = time.strftime("nightly-%Y%m%d"), NIGHTLY_URL
-    else:
-        tag, url = latest_release()
-    data = _download(url, progress)
-    _migrate_legacy()
-    n = _paths()
-    new = n.program.with_name(n.program.name + STAGING_SUFFIX)
-    if new.exists():
-        shutil.rmtree(new)
-    new.mkdir(parents=True)
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        zf.extractall(new)
-    # some archives wrap everything in one folder
-    entries = [e for e in new.iterdir()]
-    if len(entries) == 1 and entries[0].is_dir():
-        inner = entries[0]
-        for e in inner.iterdir():
-            shutil.move(str(e), str(new / e.name))
-        inner.rmdir()
-    if not any(new.glob("*.exe")):
-        shutil.rmtree(new)
-        raise RuntimeError("The download didn't contain a Xenia program.")
-    if n.program.is_dir():
-        if not n.separate_home:          # Batocera: user files sit next to the program
-            for name in KEEP:
-                src = n.program / name
-                if src.exists():
-                    dst = new / name
-                    if dst.exists():
-                        shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
-                    shutil.move(str(src), str(dst))
-        shutil.rmtree(n.program)
-    new.rename(n.program)
-    _link_home(n)
-    n.marker.write_text(json.dumps({"version": tag, "channel": channel, "installed": int(time.time())}))
-    link_hippos_launcher()
-    return tag
-
-
-def uninstall() -> None:
-    for folder in (_paths().root, P.LEGACY_NETPLAY_DIR):
-        if folder.exists():
-            shutil.rmtree(folder)
-    profiles.set_system_emulator(None, only_if="xenia-netplay")
-    for prof in profiles.all_profiles():
-        if prof.emulator == "xenia-netplay":
-            prof.emulator = None
-            profiles.save(prof)
-            if prof.rom:
-                profiles.set_game_emulator(Path(prof.rom).name, None)
-
-
-def download_patches(progress=None) -> int:
-    """Netplay-specific patches from AdrianCassar/Xenia-WebServices."""
-    data = _download(PATCHES_ZIP, progress)
-    tmp = PATCH_DB.with_name("patches-netplay.new")
-    if tmp.exists():
-        shutil.rmtree(tmp)
-    tmp.mkdir(parents=True)
-    n = 0
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        for m in zf.infolist():
-            parts = m.filename.split("/")
-            if len(parts) == 3 and parts[1] == "patches" and parts[2].endswith(".patch.toml"):
-                (tmp / parts[2]).write_bytes(zf.read(m))
-                n += 1
-    if not n:
-        shutil.rmtree(tmp)
-        raise RuntimeError("No Netplay patches found in the download.")
-    if PATCH_DB.exists():
-        shutil.rmtree(PATCH_DB)
-    tmp.rename(PATCH_DB)
-    return n
-
-
-# ---- config -------------------------------------------------------------------
+# ---- config -------------------------------------------------------------------------
 
 def base_settings() -> dict[str, Any]:
     cache = P.USERDATA / "cache" / "xenia-netplay"
@@ -262,6 +312,7 @@ def base_settings() -> dict[str, Any]:
     return {
         "Display.fullscreen": True,
         "HID.hid": "sdl",
+        "GPU.gpu": "vulkan",
         "General.discord": False,
         "Storage.content_root": str(P.content_root()),
         "Storage.storage_root": str(_paths().home),
@@ -312,6 +363,7 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
         for key in dotted.split("+"):
             prev = tomlio.set_path(data, key, val)
             undo.setdefault(key, "__xm_missing__" if prev is tomlio.MISSING else prev)
+    _paths().home.mkdir(parents=True, exist_ok=True)
     tomlio.save(_paths().toml, data)
     _undo_file().write_text(json.dumps(undo))
     if selection:
@@ -321,52 +373,24 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
     return _paths().toml
 
 
-def winpath(p: Path | str) -> str:
-    return "z:" + str(p)
-
-
-# ---- direct launch (HippOS, or from the app) ------------------------------------
-
-def _hippos_wine() -> tuple[Path, Path]:
-    return Path("/opt/wine-builds/wine-proton/bin/wine"), P.USERDATA / "wine-bottles" / "xenia-netplay"
-
-
-# HippOS's own Xenia Canary launcher. It runs whatever XENIA_EXE names with
-# HippOS's wine-proton, DXVK/VKD3D and Xenia registry setup, so Netplay gets
-# exactly the same Wine environment as Canary.
-HIPPOS_CANARY_LAUNCHER = P.HIPPOS_EMULATORS / "xenia-canary" / "bin" / "xenia-canary"
-
-
-def _batocera_wine() -> tuple[Path, Path]:
-    return Path("/usr/wine/wine-proton/bin/wine"), P.HOME / "wine-bottles" / "xbox360"
-
+# ---- direct launch (from the app) ------------------------------------------------------
 
 def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
     exe = exe_path()
-    if exe is None:
-        raise RuntimeError("Xenia Netplay isn't installed.")
+    if exe is None or not installed():
+        raise RuntimeError("Xenia Netplay (Linux) isn't installed. Install it from Xenia Manager > Xenia Netplay.")
     target = rom
     if rom.lower().endswith(".xbox360"):
         from . import xbox
         target = str(xbox.resolve_playlist(Path(rom)))
-    cfg = prepare_config(rom)
-    args = ["--config", winpath(cfg), winpath(target)]
-    if P.detect_os() == "hippos" and HIPPOS_CANARY_LAUNCHER.is_file():
-        prefix = _hippos_wine()[1]
-        n = _paths()
-        home_exe = n.home / exe.name
-        env = dict(os.environ, XENIA_EXE=str(home_exe if home_exe.exists() else exe), XENIA_HOME=str(n.home),
-                   XENIA_PREFIX=str(prefix),
-                   VKD3D_SHADER_CACHE_PATH=str(P.USERDATA / "cache" / "xenia-netplay"))
-        return [str(HIPPOS_CANARY_LAUNCHER), *args], env
-    wine, prefix = _hippos_wine() if P.detect_os() == "hippos" else _batocera_wine()
-    if not wine.exists():
-        raise RuntimeError(f"Wine was not found at {wine}.")
-    prefix.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, WINEPREFIX=str(prefix), WINEARCH="win64", WINEDEBUG="-all",
-               SDL_JOYSTICK_HIDAPI="0", WINEDLLOVERRIDES="winemenubuilder.exe=;mscoree=d;mshtml=d",
-               VKD3D_SHADER_CACHE_PATH=str(P.USERDATA / "cache" / "xenia-netplay"))
-    return [str(wine), str(exe), *args], env
+    base = None
+    if P.detect_os() == "hippos":
+        base = P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
+    elif P.detect_os() == "batocera":
+        base = P.HOME / "configs" / "Xenia" / "xenia-edge.config.toml"
+    cfg = prepare_config(rom, base_toml=base)
+    env = dict(os.environ, SDL_JOYSTICK_HIDAPI="0")
+    return [str(exe), f"--config={cfg}", target], env
 
 
 def launch(rom: str) -> int:

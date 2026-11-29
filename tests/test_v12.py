@@ -123,21 +123,62 @@ save.write_bytes(b"changed")
 check(gamer.import_profile(z) == len(names) and save.read_bytes() == b"save")
 check(len(gamer.profile_backups()) >= 3)
 
-# ---- Netplay install (stubbed download) -----------------------------------------
-buf = io.BytesIO()
-with zipfile.ZipFile(buf, "w") as zf:
-    zf.writestr("xenia_canary_netplay.exe", b"MZ")
-    zf.writestr("LICENSE", b"BSD")
-netplay.latest_release = lambda: ("v6.0.0", "https://example/xenia_canary_netplay_windows.zip")
-netplay._download = lambda url, progress=None: buf.getvalue()
+# ---- Netplay: Linux build (stubbed downloads) --------------------------------------
+ELF = b"\x7fELF" + b"\0" * 200
+
+
+def linux_zip(nested=False, folder=""):
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as zf:
+        zf.writestr(folder + "xenia_canary_netplay", ELF)       # zips drop the exec bit
+        zf.writestr(folder + "LICENSE", b"BSD")
+    if not nested:
+        return inner.getvalue()
+    outer = io.BytesIO()                                          # nightly.link wraps the artifact
+    with zipfile.ZipFile(outer, "w") as zf:
+        zf.writestr("xenia_canary_netplay_linux.zip", inner.getvalue())
+    return outer.getvalue()
+
+
+# latest_release picks our newest published Linux build
+releases = [
+    {"tag_name": "v1.2.4", "assets": []},
+    {"tag_name": "netplay-linux-v5.0.0", "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u5"}]},
+    {"tag_name": "netplay-linux-v6.0.0", "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u6"}]},
+    {"tag_name": "netplay-linux-v7.0.0", "draft": True, "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u7"}]},
+]
+netplay._get = lambda url, timeout=60: json.dumps(releases).encode()
+check(netplay.latest_release() == ("v6.0.0", "u6"), netplay.latest_release())
+netplay._get = lambda url, timeout=60: b"[]"
+try:
+    netplay.latest_release(); check(False)
+except RuntimeError as e:
+    check("No Linux build" in str(e))
+
+downloads = {"u6": linux_zip(folder="pkg/"), netplay.NIGHTLY_URL: linux_zip(nested=True)}
+netplay.latest_release = lambda: ("v6.0.0", "u6")
+netplay._download = lambda url, progress=None: downloads[url]
+netplay.missing_libraries = lambda exe=None: ["libfoo.so.1"]
 check(not netplay.installed())
 check(netplay.install() == "v6.0.0" and netplay.installed())
-check(netplay.exe_path().name == "xenia_canary_netplay.exe")
+exe = netplay.exe_path()
+check(exe.name == "xenia_canary_netplay" and os.access(exe, os.X_OK), exe)
+inf = netplay.info()
+check(inf["platform"] == "linux" and inf["missing_libs"] == ["libfoo.so.1"], inf)
 check(("Xenia Netplay", "xenia-netplay") in profiles.emulator_choices())
 (P.netplay_paths().patches / "keep.patch.toml").write_text("x")
-check(netplay.install() == "v6.0.0" and (P.netplay_paths().patches / "keep.patch.toml").exists())
+check(netplay.install("nightly").startswith("nightly-") and (P.netplay_paths().patches / "keep.patch.toml").exists())
+check(netplay.info()["channel"] == "nightly" and os.access(netplay.exe_path(), os.X_OK))
 
-# ---- Netplay config + Batocera plugin --------------------------------------------
+# a Windows build left by Xenia Manager 1.2.0-1.2.4 is not "installed"
+n = P.netplay_paths()
+mk = json.loads(n.marker.read_text())
+n.marker.write_text(json.dumps({"version": "v6.0.0", "channel": "stable"}))
+check(netplay.windows_build_left() and not netplay.installed())
+n.marker.write_text(json.dumps(mk))
+check(netplay.installed() and not netplay.windows_build_left())
+
+# ---- Netplay config + Batocera plugin (built on Batocera's native Xenia Edge) ----
 P.ROMS_DIR.mkdir(parents=True, exist_ok=True)
 rom = P.ROMS_DIR / "Halo.iso"
 tc.make_iso(rom, "4D5307E6")
@@ -146,30 +187,23 @@ prof.settings = {"GPU.vsync": False}
 profiles.save(prof)
 other = P.ROMS_DIR / "Other.iso"
 tc.make_iso(other, "41560817")
-bottle_cfg = P.HOME / "wine-bottles" / "xbox360" / "xenia" / "xenia.config.toml"
-bottle_cfg.parent.mkdir(parents=True)
-tomlio.save(bottle_cfg, {"GPU": {"vsync": True, "gpu": "vulkan"}, "Storage": {"storage_root": "/elsewhere"}})
 
 sys.path.insert(0, str(HERE / "fakebatocera"))
 sys.path.insert(0, str(HERE.parent / "integration" / "batocera"))
 import xenia_manager_netplay as plugin  # noqa: E402
 cmd = asyncio.run(plugin.XeniaNetplay(rom).configure())
-check(cmd.args[1] == str(netplay.exe_path()) and cmd.args[2] == "--config", cmd.args)
-check(cmd.args[3] == "z:" + str(P.netplay_paths().toml) and cmd.args[4] == f"z:{rom}", cmd.args)
-check(cmd.env.get("WINEPREFIX"), cmd.env)
-cfg = tomlio.load(P.netplay_paths().toml)
-check(cfg["GPU"]["vsync"] is False and cfg["GPU"]["gpu"] == "vulkan", cfg)
-check(cfg["Storage"]["storage_root"] == str(P.netplay_paths().home) and cfg["Display"]["fullscreen"] is True)
+check(cmd.args == [str(exe), f"--config={n.toml}", "--logged_profile_slot_1_xuid=", str(rom)], cmd.args)
+check(cmd.env.get("SDL_JOYSTICK_HIDAPI") == "0" and "WINEPREFIX" not in cmd.env, cmd.env)
+cfg = tomlio.load(n.toml)
+check(cfg["GPU"]["vsync"] is False and cfg["GPU"]["gpu"] == "vulkan" and cfg["Content"]["license_mask"] == 1, cfg)
+check(cfg["Storage"]["storage_root"] == str(n.home) and cfg["Display"]["fullscreen"] is True)
 # next game without a profile: previous game's override must not leak
-tomlio.save(bottle_cfg, {"GPU": {"gpu": "vulkan"}})
 asyncio.run(plugin.XeniaNetplay(other).configure())
-check(tomlio.load(P.netplay_paths().toml)["GPU"].get("vsync") is not False, tomlio.load(P.netplay_paths().toml))
+check(tomlio.load(n.toml)["GPU"].get("vsync") is not False, tomlio.load(n.toml))
 
-# direct launch command
-try:
-    netplay.launch_command(str(rom))
-except RuntimeError as e:
-    check("Wine was not found" in str(e), e)       # no wine in the test box
+# direct launch from the app: native, no Wine
+cmd2, env2 = netplay.launch_command(str(rom))
+check(cmd2 == [str(exe), f"--config={n.toml}", str(rom)] and "WINEPREFIX" not in env2, cmd2)
 
 # Netplay as default emulator + removal clears it
 conf = P.HOME / "batocera.conf"

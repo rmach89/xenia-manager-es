@@ -8,7 +8,7 @@ Xenia Manager for EmulationStation stands on the work of these projects. Thank y
 | [Xenia](https://github.com/xenia-project/xenia) by the Xenia team | The Xbox 360 emulator itself | BSD 3-Clause |
 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary) | The experimental Xenia build most games run best on, plus its patch system | BSD 3-Clause |
 | Xenia Edge | Native Linux Xenia build shipped by Batocera | see upstream |
-| [Xenia Netplay](https://github.com/AdrianCassar/xenia-canary) by AdrianCassar | The Netplay build Xenia Manager installs on request | BSD 3-Clause |
+| [Xenia Netplay](https://github.com/AdrianCassar/xenia-canary) by AdrianCassar | The Netplay emulator Xenia Manager installs on request. Its native Linux build is compiled from upstream source with upstream's own Linux build recipe and published in this repo's releases, unmodified | BSD 3-Clause (license file shipped with every build) |
 | [Xenia-WebServices](https://github.com/AdrianCassar/Xenia-WebServices) by AdrianCassar | Netplay patches | see upstream |
 | [Xenia Manager database](https://github.com/xenia-manager/database) and [optimized-settings](https://github.com/xenia-manager/optimized-settings) | Compatibility ratings (gathered from the xenia-canary/game-compatibility tracker and the Netplay list) and the per-game optimized settings, downloaded at runtime | see upstream |
 | [A1eNaz's Xenia Game Settings](https://github.com/A1eNaz/Xenia-Game-Settings/wiki) | The original optimized-settings wiki the above is ported from | see upstream |

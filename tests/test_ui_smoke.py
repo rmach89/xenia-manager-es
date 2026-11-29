@@ -54,7 +54,7 @@ onlinedata._get = fx.fake_get
 fx.make_profile(P.content_root())
 _buf = io.BytesIO()
 with zipfile.ZipFile(_buf, "w") as _z:
-    _z.writestr("xenia_canary_netplay.exe", b"MZ")
+    _z.writestr("xenia_canary_netplay", b"\x7fELF" + b"\0" * 200)
 netplay.latest_release = lambda: ("v6.0.0", "x")
 _pbuf = io.BytesIO()
 with zipfile.ZipFile(_pbuf, "w") as _z:

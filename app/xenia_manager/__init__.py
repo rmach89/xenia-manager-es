@@ -5,5 +5,5 @@ An independent, MIT-licensed project inspired by Xenia Manager
 that ship with the host OS rather than shipping its own emulator.
 """
 
-__version__ = "1.2.4"
+__version__ = "1.3.0"
 APP_NAME = "Xenia Manager"

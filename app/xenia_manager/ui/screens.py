@@ -67,7 +67,7 @@ class Home(Screen):
                  hint="Achievements, gamerscore, and profile backups."),
             Item("Xenia Netplay", lambda: app.push(NetplayScreen(app)),
                  value=lambda: (netplay.info() or {}).get("version", "Not installed"),
-                 hint="Install, update or remove Xenia Netplay (online play, runs under Wine)."),
+                 hint="Install, update or remove Xenia Netplay (online play, native Linux build)."),
             Item("Settings", header=True),
             Item("Xbox Live Arcade games", left=lambda: _cycle_arcade(-1), right=lambda: _cycle_arcade(1),
                  value=lambda: profiles.license_label(profiles.load(profiles.GLOBAL).arcade_license),
@@ -755,15 +755,31 @@ class NetplayScreen(Screen):
         app = self.app
         inf = netplay.info()
         os_label = P.os_label()
-        self.subtitle = ("AdrianCassar's Xenia Canary fork with online play. Runs under Wine; "
-                         "shares saves, DLC and updates with your other Xenia builds.")
-        self.items = [Item("Installed version", value=lambda: f"{inf['version']} ({inf.get('channel', 'stable')})"
-                           if inf else "Not installed", hint=str(P.netplay_paths().root))]
-        self.items.append(Item("Install / update (stable)" if inf else "Install Xenia Netplay (stable)",
+        ready = netplay.installed()
+        old_windows = netplay.windows_build_left()
+        self.subtitle = ("AdrianCassar's Xenia Canary fork with online play, native Linux build. "
+                         "Shares saves, DLC and updates with your other Xenia builds.")
+        if old_windows:
+            version = f"{inf.get('version', '?')} (Windows build - no longer used)"
+        elif ready:
+            version = f"{inf['version']} ({inf.get('channel', 'stable')}, Linux)"
+        else:
+            version = "Not installed"
+        self.items = [Item("Installed version", value=lambda: version, hint=str(P.netplay_paths().root))]
+        missing = (inf or {}).get("missing_libs") or []
+        if ready and missing:
+            self.items.append(Item("Missing system libraries", value=lambda: str(len(missing)),
+                                   action=lambda: app.message("Missing libraries",
+                                                              "Netplay may not start until these are available:\n"
+                                                              + "\n".join(missing)),
+                                   hint=", ".join(missing)))
+        self.items.append(Item("Switch to the Linux build" if old_windows else
+                               ("Install / update (stable)" if ready else "Install Xenia Netplay (stable)"),
                                lambda: self._install("stable"),
-                               hint="Latest release from github.com/AdrianCassar/xenia-canary."))
+                               hint="Latest Netplay release, built for Linux by github.com/rmach89/xenia-manager-es."))
         self.items.append(Item("Install latest nightly build", lambda: self._install("nightly"),
-                               hint="Newest test build. May be less stable."))
+                               hint="Upstream's newest Linux test build. May be less stable."))
+        inf = inf if ready else None
         if inf:
             self.items.append(Item("Download Netplay patches", lambda: app.task(
                 "Downloading Netplay patches", lambda report: netplay.download_patches(),
@@ -786,9 +802,13 @@ class NetplayScreen(Screen):
 
         def done(tag):
             _run_service("start")
+            missing = (netplay.info() or {}).get("missing_libs") or []
+            extra = ("\n\nWarning: this system is missing " + ", ".join(missing) +
+                     ", so Netplay may not start.") if missing else ""
             self.app.message("Netplay installed",
-                             f"Xenia Netplay {tag} is installed. Choose it per game (game page > Xenia build) "
-                             "or for every game on this screen, then start games from EmulationStation as usual.")
+                             f"Xenia Netplay {tag} (Linux) is installed. Choose it per game (game page > Xenia build) "
+                             "or for every game on this screen, then start games from EmulationStation as usual."
+                             + extra)
         self.app.task("Installing Xenia Netplay", work, done)
 
     def _toggle_default(self) -> None:

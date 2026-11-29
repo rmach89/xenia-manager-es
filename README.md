@@ -22,7 +22,7 @@ Xenia Edge) and doesn't install an emulator of its own.
 | Game Detection | Reads your Xbox 360 list and Title IDs from ISO, XEX, GoD/XBLA and `.xbox360` files |
 | Big Screen Mode | Fullscreen, controller-friendly UI started from EmulationStation |
 | Xbox Live Arcade unlock | Play arcade games as the full version instead of the trial |
-| Xenia Netplay | Install, update and remove [Xenia Netplay](https://github.com/AdrianCassar/xenia-canary) (online play, runs under Wine) |
+| Xenia Netplay | Install, update and remove [Xenia Netplay](https://github.com/AdrianCassar/xenia-canary) (online play, native Linux build) |
 | Playtime & compatibility | Play time per game, plus Canary and Netplay compatibility ratings |
 | Gamer profiles & achievements | Achievements and gamerscore per game; profile backup, export and import |
 | Optimized settings | One-press community optimized settings per game |
@@ -132,26 +132,56 @@ license at all, so arcade games run there as trials until you turn this on.)
 
 ## Xenia Netplay
 
-Open **Xenia Netplay** on the home screen to install the latest stable release
-(or the newest nightly), update it, download its patches, or remove it. It's a
-Windows build and runs under your system's Wine. It's installed to:
+Open **Xenia Netplay** on the home screen to install the latest release (or the
+newest nightly), update it, download its patches, or remove it. Xenia Manager uses
+Netplay's **native Linux build**, so nothing runs under Wine. Saves, DLC and title
+updates are shared with your other Xenia builds, and game profiles, patches and the
+arcade unlock apply to it too.
+
+### Where the Linux build comes from
+
+Netplay's author publishes only Windows builds as releases, but the Netplay source
+also builds for Linux in its own automated builds. So:
+
+* **Stable (default):** this repository's workflow
+  ([`build-netplay-linux.yml`](.github/workflows/build-netplay-linux.yml)) builds each
+  Netplay release from source for Linux, using upstream's own Linux build recipe, and
+  publishes it here as a `netplay-linux-<version>` release. It checks for new Netplay
+  releases every Monday and can be run by hand from the **Actions** tab.
+* **Nightly:** upstream's newest Linux test build, through
+  [nightly.link](https://nightly.link). Less tested.
+
+After installing, Xenia Manager checks the program's libraries and warns if your
+system is missing any.
+
+### Where it's installed
 
 * **Batocera:** `/userdata/system/xenia-netplay`
 * **HippOS:** `/userdata/emulators/xenia-netplay`, laid out like HippOS's own
-  emulators: `emulator/` holds the program, `current/` the config, patches and
-  `portable.txt`. HippOS's updater leaves it alone (it only removes folders there
-  ending in `.new` or carrying its `.hippos-sha256` stamp, which Netplay never has).
-  Installs from older versions in `/userdata/system/xenia-netplay` move over automatically. Saves, DLC and title updates are shared with your other
-Xenia builds, and game profiles, patches and the arcade unlock apply to it too.
+  emulators: `emulator/` holds the program, `current/` the config and patches.
+  HippOS's updater leaves it alone (it only removes folders there ending in `.new`
+  or carrying its `.hippos-sha256` stamp, which Netplay never has).
+
+Installs made by Xenia Manager 1.2.0–1.2.4 used the Windows build. The Netplay
+screen then shows **Switch to the Linux build**; config and patches are kept, and the
+old Wine files are cleaned up.
+
+### How it starts
 
 * **Batocera:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`. A small
-  batocera-launch plugin reuses Batocera's own Xenia Wine bottle (wine-proton,
-  vcrun2022, DXVK), controller setup, hotkeys and game-start hooks, then starts
-  Netplay instead. Pick it per game (game page → **Xenia build**) or for every
-  game (**Use Netplay for every Xbox 360 game**).
+  batocera-launch plugin builds on Batocera's native Xenia Edge setup (Vulkan check,
+  controllers, hotkeys, per-game Xenia options) and starts Netplay instead.
+* **HippOS:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`, too. HippOS
+  loads emulator launchers from `/userdata/emulators/*/hippos/launcher/`, so Xenia
+  Manager links one there. HippOS writes its Xenia settings for the game, Xenia
+  Manager adds the game's profile, and Netplay starts natively the way HippOS starts
+  Xenia Edge. **Play with Xenia Netplay now** on the game page also works.
 
-On both systems EmulationStation's own emulator menu doesn't list Netplay (that list
-comes from a read-only system file), so choose it in Xenia Manager.
+Pick it per game (game page → **Xenia build**) or for every game (**Use Netplay for
+every Xbox 360 game**), then start games from EmulationStation. EmulationStation's
+own emulator menu doesn't list Netplay (that list comes from a read-only system
+file), so choose it in Xenia Manager. Removing Netplay (or uninstalling Xenia
+Manager) switches any game set to Netplay back to the system default.
 
 ### Choosing a Xenia build per game
 
@@ -160,16 +190,6 @@ Xenia on Batocera), plus Xenia Netplay once installed. Only builds your system h
 are offered. It writes `xbox360["<game file>"].emulator` / `.core` to
 `batocera.conf` or `hippos.conf`, the same keys EmulationStation uses, so a choice
 made in EmulationStation shows up here too. On HippOS the system default is Xenia Edge.
-* **HippOS:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`, too.
-  HippOS loads emulator launchers from `/userdata/emulators/*/hippos/launcher/`, so
-  Xenia Manager links one there. It lets HippOS write its own Xenia settings for the
-  game, adds the game's profile, and runs Netplay through HippOS's Xenia Canary
-  launcher script (same wine-proton / DXVK / VKD3D setup as Canary). Pick it per game
-  (game page → **Xenia build**) or for every game, then start games from
-  EmulationStation. **Play with Xenia Netplay now** on the game page also works.
-
-Removing Netplay (or uninstalling Xenia Manager) switches any game set to Netplay
-back to the system default.
 
 ## Play time, compatibility, achievements
 

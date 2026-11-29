@@ -45,30 +45,38 @@ n = P.netplay_paths()
 check(n.root == emu / "xenia-netplay" and n.program == n.root / "emulator" and n.home == n.root / "current", n)
 check(n.toml == n.home / "xenia-canary-netplay.config.toml" and n.patches == n.home / "patches")
 
-# an install from before 1.2.3 in /userdata/system/xenia-netplay is moved over
+# an install from before 1.2.3 in /userdata/system/xenia-netplay: config and
+# patches move over; its program was the Windows build, which is dropped
 old = P.LEGACY_NETPLAY_DIR
 old.mkdir(parents=True)
 (old / "xenia_canary_netplay.exe").write_bytes(b"MZ")
-(old / "LICENSE").write_text("BSD")
 (old / "patches").mkdir()
 (old / "patches" / "mine.patch.toml").write_text("x")
 (old / "xenia-canary-netplay.config.toml").write_text("[GPU]\nvsync = false\n")
 (old / ".xm-installed").write_text('{"version": "v5.0.0", "channel": "stable"}')
-check(netplay.info()["version"] == "v5.0.0" and not old.exists())
-check((n.program / "xenia_canary_netplay.exe").is_file() and (n.program / "LICENSE").is_file())
-check((n.patches / "mine.patch.toml").is_file() and n.toml.is_file() and (n.home / "portable.txt").is_file())
-link = n.home / "xenia_canary_netplay.exe"
-check(link.is_symlink() and link.resolve() == (n.program / "xenia_canary_netplay.exe").resolve())
-check(netplay.exe_path() == n.program / "xenia_canary_netplay.exe")
+check(netplay.info() is None and not old.exists() and not netplay.installed())
+check((n.patches / "mine.patch.toml").is_file() and n.toml.is_file())
+check(not any(n.root.rglob("*.exe")))
 
-# update in place: program replaced, config/patches kept, no ".new" folders
+# a 1.2.3/1.2.4 Windows install in the new place is reported, then replaced
+n.program.mkdir(parents=True)
+(n.program / "xenia_canary_netplay.exe").write_bytes(b"MZ")
+(n.home / "xenia_canary_netplay.exe").symlink_to(n.program / "xenia_canary_netplay.exe")
+n.marker.write_text('{"version": "v6.0.0", "channel": "stable"}')
+check(netplay.windows_build_left() and not netplay.installed())
+
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w") as zf:
-    zf.writestr("xenia_canary_netplay_windows/xenia_canary_netplay.exe", b"MZ2")
+    zf.writestr("xenia_canary_netplay", b"\x7fELF" + b"\0" * 200)
+    zf.writestr("LICENSE", "BSD")
 netplay.latest_release = lambda: ("v6.0.0", "x")
 netplay._download = lambda url, progress=None: buf.getvalue()
-check(netplay.install() == "v6.0.0" and netplay.installed())
-check((n.program / "xenia_canary_netplay.exe").read_bytes() == b"MZ2" and not (n.program / "LICENSE").exists())
+netplay.missing_libraries = lambda exe=None: []
+(P.USERDATA / "wine-bottles" / "xenia-netplay" / "drive_c").mkdir(parents=True)
+check(netplay.install() == "v6.0.0" and netplay.installed() and not netplay.windows_build_left())
+check(netplay.exe_path() == n.program / "xenia_canary_netplay" and os.access(netplay.exe_path(), os.X_OK))
+check(not (n.program / "xenia_canary_netplay.exe").exists() and not list(n.home.glob("*.exe")))
+check(not (P.USERDATA / "wine-bottles" / "xenia-netplay").exists())   # old Wine prefix cleaned up
 check((n.patches / "mine.patch.toml").is_file() and "vsync" in n.toml.read_text())
 check(not any(p.name.endswith(".new") or p.name.endswith(".xm-staging") for p in emu.rglob("*")))
 check(not (n.root / ".hippos-sha256").exists())          # never looks like a HippOS-managed emulator
@@ -77,21 +85,11 @@ check(P.variant("xenia-netplay").installed and P.variant("xenia-netplay").toml =
 P.ROMS_DIR.mkdir(parents=True, exist_ok=True)
 rom = P.ROMS_DIR / "Halo.iso"
 tc.make_iso(rom, tc.TID)
-launcher = emu / "xenia-canary/bin/xenia-canary"
-netplay.HIPPOS_CANARY_LAUNCHER = launcher
-try:
-    netplay.launch_command(str(rom))
-    check(False, "should need wine or the launcher")
-except RuntimeError as e:
-    check("Wine was not found at /opt/wine-builds/wine-proton/bin/wine" in str(e), e)
-launcher.parent.mkdir(parents=True)
-launcher.write_text("#!/bin/bash\n")
-cmd, env = netplay.launch_command(str(rom))
-check(cmd == [str(launcher), "--config", "z:" + str(n.toml), f"z:{rom}"], cmd)
-check(env["XENIA_EXE"] == str(link) and env["XENIA_HOME"] == str(n.home), env)
-check(env["XENIA_PREFIX"] == str(P.USERDATA / "wine-bottles" / "xenia-netplay"))
+cmd, env = netplay.launch_command(str(rom))          # direct launch: native, no Wine
+check(cmd == [str(netplay.exe_path()), f"--config={n.toml}", str(rom)], cmd)
+check(env["SDL_JOYSTICK_HIDAPI"] == "0" and "WINEPREFIX" not in env and "XENIA_EXE" not in env)
 check(tomlio.load(n.toml)["Storage"]["storage_root"] == str(n.home))
-check(("Xenia Netplay", "xenia-netplay") in profiles.emulator_choices())
+launcher = emu / "xenia-canary/bin/xenia-canary"
 
 # ---- picking a Xenia build per game (hippos.conf) --------------------------------
 choices = profiles.emulator_choices()
@@ -128,9 +126,9 @@ check("xenia-netplay" in reg.REGISTERED and reg.REGISTERED["xenia-netplay"].hotk
 p = profiles.load(tc.TID); p.settings = {"GPU.vsync": False}; profiles.save(p)
 rc = reg.REGISTERED["xenia-netplay"].launch(sh.LaunchContext("xbox360", rom))
 cmd, env, cwd = sh.LAUNCHES[-1]
-check(rc == 0 and cmd == [str(launcher), "--config", "z:" + str(n.toml), f"z:{rom}"], cmd)
-check(env["XENIA_EXE"] == str(n.home / "xenia_canary_netplay.exe") and env["XENIA_HOME"] == str(n.home), env)
-check(env["SDL_GAMECONTROLLERCONFIG"] == "pad" and cwd == n.home)
+check(rc == 0 and cmd == [str(netplay.exe_path()), f"--config={n.toml}", str(rom)], cmd)
+check(env["SDL_GAMECONTROLLERCONFIG"] == "pad" and env["SDL_JOYSTICK_HIDAPI"] == "0" and cwd == n.home, env)
+check("WINEPREFIX" not in env and "XENIA_EXE" not in env)
 cfg = tomlio.load(n.toml)
 check(cfg["GPU"]["gpu"] == "vulkan" and cfg["GPU"]["vsync"] is False and cfg["Content"]["license_mask"] == 1, cfg)
 check(cfg["Storage"]["storage_root"] == str(n.home))         # not Canary's folder
