@@ -144,10 +144,14 @@ Netplay's author publishes only Windows builds as releases, but the Netplay sour
 also builds for Linux in its own automated builds. So:
 
 * **Stable (default):** this repository's workflow
-  ([`build-netplay-linux.yml`](.github/workflows/build-netplay-linux.yml)) builds each
-  Netplay release from source for Linux, using upstream's own Linux build recipe, and
-  publishes it here as a `netplay-linux-<version>` release. It checks for new Netplay
-  releases every Monday and can be run by hand from the **Actions** tab.
+  ([`build-netplay-linux.yml`](.github/workflows/build-netplay-linux.yml)) builds Netplay
+  from source for Linux, using upstream's own Linux build recipe, and publishes it here
+  as a `netplay-linux-<version>` release that never expires. Netplay releases up to
+  v6.0.0 can't be built for Linux (their bundled curl is Windows-only), so until a
+  Linux-capable release comes out it builds the newest commit of Netplay's main code
+  line, labelled like `v6.0.0-123-gb16200a` (123 commits after v6.0.0). Once a release
+  supports Linux, it builds releases. It checks every Monday and can be run by hand
+  from the **Actions** tab.
 * **Nightly:** upstream's newest Linux test build, through
   [nightly.link](https://nightly.link). Less tested.
 

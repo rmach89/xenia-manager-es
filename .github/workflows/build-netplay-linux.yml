@@ -4,6 +4,9 @@
 #
 # Upstream only publishes Windows builds as releases, but its source builds on
 # Linux with its own Linux_x86.yml recipe; the steps below follow that recipe.
+# Releases up to v6.0.0 can't be built for Linux (curl was Windows-only), so
+# until a Linux-capable release exists this builds the newest commit of
+# upstream's Netplay branch, labelled <release>-<commits since>-g<commit>.
 # Runs weekly, when this file changes, or by hand (Actions > Build Xenia
 # Netplay (Linux) > Run workflow), optionally for a specific upstream tag.
 
@@ -13,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Upstream Netplay tag to build (empty = latest release)"
+        description: "Upstream Netplay release to start from (empty = latest)"
         required: false
         default: ""
       force:
@@ -38,20 +41,34 @@ env:
 
 jobs:
   check:
-    name: Check for a new Netplay release
+    name: Pick what to build
     runs-on: ubuntu-24.04
     outputs:
+      ref: ${{ steps.pick.outputs.ref }}
       tag: ${{ steps.pick.outputs.tag }}
       build: ${{ steps.pick.outputs.build }}
     steps:
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: netplay_canary_experimental
         run: |-
-          tag="${{ inputs.tag }}"
-          if [ -z "$tag" ]; then
-            tag=$(gh api "repos/${UPSTREAM}/releases/latest" --jq .tag_name)
+          rel="${{ inputs.tag }}"
+          [ -n "$rel" ] || rel=$(gh api "repos/${UPSTREAM}/releases/latest" --jq .tag_name)
+          # Releases up to v6.0.0 build curl for Windows only; Linux support
+          # (curl with wolfSSL) came later. Build the release when it supports
+          # Linux, otherwise the newest commit of upstream's Netplay branch.
+          if gh api "repos/${UPSTREAM}/contents/third_party/CMakeLists.txt?ref=${rel}" \
+               -H "Accept: application/vnd.github.raw" | grep -qi wolfssl; then
+            ref="$rel"; tag="$rel"
+            echo "Release $rel supports Linux"
+          else
+            sha=$(gh api "repos/${UPSTREAM}/commits/${BRANCH}" --jq .sha)
+            ahead=$(gh api "repos/${UPSTREAM}/compare/${rel}...${sha}" --jq .ahead_by)
+            ref="$sha"; tag="${rel}-${ahead}-g${sha:0:7}"
+            echo "Release $rel can't be built for Linux; using ${BRANCH} @ ${sha:0:7} ($tag)"
           fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.force }}" != "true" ] && gh release view "netplay-linux-$tag" -R "${{ github.repository }}" >/dev/null 2>&1; then
             echo "netplay-linux-$tag already exists; nothing to do."
@@ -70,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.UPSTREAM }}
-          ref: ${{ needs.check.outputs.tag }}
+          ref: ${{ needs.check.outputs.ref }}
           fetch-depth: 0
           path: netplay
 
@@ -173,7 +190,7 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
         run: |-
           rel="netplay-linux-$TAG"
-          notes="Native Linux build of [Xenia Canary Netplay $TAG](https://github.com/${UPSTREAM}/releases/tag/$TAG) by AdrianCassar, built from upstream source with upstream's own Linux recipe. Xenia Manager installs this automatically (Xenia Netplay > Install). Licensed under upstream's BSD 3-Clause license (included)."
+          notes="Native Linux build of Xenia Canary Netplay $TAG by AdrianCassar (source: https://github.com/${UPSTREAM}/commit/${{ needs.check.outputs.ref }}), built from upstream source with upstream's own Linux recipe. Xenia Manager installs this automatically (Xenia Netplay > Install). Licensed under upstream's BSD 3-Clause license (included)."
           gh release delete "$rel" -R "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$rel" -R "${{ github.repository }}" --title "Xenia Netplay $TAG (Linux)" \
             --notes "$notes" --latest=false \

@@ -4,11 +4,12 @@ Neither Batocera nor HippOS ships Netplay, so Xenia Manager installs it (see
 platform.netplay_paths for the folders). It uses Netplay's native Linux
 build; nothing runs under Wine:
 
-  * stable:  the latest Netplay release, built for Linux by this project's
-             GitHub Actions workflow (.github/workflows/build-netplay-linux.yml)
-             and published as a "netplay-linux-<tag>" release of
-             rmach89/xenia-manager-es. Upstream only publishes Windows
-             releases, but builds Linux in its own CI with the same recipe.
+  * stable:  built for Linux by this project's GitHub Actions workflow
+             (.github/workflows/build-netplay-linux.yml) and published as a
+             "netplay-linux-<version>" release of rmach89/xenia-manager-es.
+             It builds the latest Netplay release when that release supports
+             Linux; releases up to v6.0.0 don't, so meanwhile it builds the
+             newest commit of upstream's Netplay branch, kept permanently.
   * nightly: upstream's newest Linux CI build, via nightly.link.
 
 How it starts:
@@ -130,9 +131,13 @@ def _get(url: str, timeout: float = 60) -> bytes:
 
 
 def latest_release() -> tuple[str, str]:
-    """(upstream tag, download url) of the newest Linux build we publish."""
+    """(version, download url) of the newest Linux build we publish.
+
+    Versions are upstream release tags (v7.0.0) or, while no release can be
+    built for Linux, <release>-<commits since>-g<commit> (v6.0.0-123-gb16200a).
+    The most recently published build wins."""
     rels = json.loads(_get(BUILDS_API, 30))
-    best: Optional[tuple[tuple[int, ...], str, str]] = None
+    best: Optional[tuple[str, str, str]] = None
     for rel in rels:
         tag = rel.get("tag_name", "")
         if not tag.startswith(RELEASE_PREFIX) or rel.get("draft"):
@@ -140,10 +145,9 @@ def latest_release() -> tuple[str, str]:
         url = next((a["browser_download_url"] for a in rel.get("assets", []) if a.get("name") == ASSET), None)
         if not url:
             continue
-        upstream = tag[len(RELEASE_PREFIX):]
-        key = tuple(int(x) for x in re.findall(r"\d+", upstream)) or (0,)
-        if best is None or key > best[0]:
-            best = (key, upstream, url)
+        when = rel.get("published_at") or rel.get("created_at") or ""
+        if best is None or when > best[0]:
+            best = (when, tag[len(RELEASE_PREFIX):], url)
     if best is None:
         raise RuntimeError("No Linux build of Xenia Netplay has been published yet. "
                            "Try the nightly build, or check the project's Actions page.")

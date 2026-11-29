@@ -141,14 +141,18 @@ def linux_zip(nested=False, folder=""):
 
 
 # latest_release picks our newest published Linux build
+A = [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u%s"}]
 releases = [
-    {"tag_name": "v1.2.4", "assets": []},
-    {"tag_name": "netplay-linux-v5.0.0", "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u5"}]},
-    {"tag_name": "netplay-linux-v6.0.0", "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u6"}]},
-    {"tag_name": "netplay-linux-v7.0.0", "draft": True, "assets": [{"name": "xenia_canary_netplay_linux.zip", "browser_download_url": "u7"}]},
+    {"tag_name": "v1.2.4", "published_at": "2026-11-29T00:00:00Z", "assets": []},
+    {"tag_name": "netplay-linux-v6.0.0-120-gaaaaaaa", "published_at": "2026-11-16T07:30:00Z",
+     "assets": [dict(A[0], browser_download_url="u120")]},
+    {"tag_name": "netplay-linux-v6.0.0-123-gb16200a", "published_at": "2026-11-29T02:00:00Z",
+     "assets": [dict(A[0], browser_download_url="u6")]},
+    {"tag_name": "netplay-linux-v7.0.0", "draft": True, "published_at": "2026-12-01T00:00:00Z",
+     "assets": [dict(A[0], browser_download_url="u7")]},
 ]
 netplay._get = lambda url, timeout=60: json.dumps(releases).encode()
-check(netplay.latest_release() == ("v6.0.0", "u6"), netplay.latest_release())
+check(netplay.latest_release() == ("v6.0.0-123-gb16200a", "u6"), netplay.latest_release())
 netplay._get = lambda url, timeout=60: b"[]"
 try:
     netplay.latest_release(); check(False)
@@ -156,11 +160,11 @@ except RuntimeError as e:
     check("No Linux build" in str(e))
 
 downloads = {"u6": linux_zip(folder="pkg/"), netplay.NIGHTLY_URL: linux_zip(nested=True)}
-netplay.latest_release = lambda: ("v6.0.0", "u6")
+netplay.latest_release = lambda: ("v6.0.0-123-gb16200a", "u6")
 netplay._download = lambda url, progress=None: downloads[url]
 netplay.missing_libraries = lambda exe=None: ["libfoo.so.1"]
 check(not netplay.installed())
-check(netplay.install() == "v6.0.0" and netplay.installed())
+check(netplay.install() == "v6.0.0-123-gb16200a" and netplay.installed())
 exe = netplay.exe_path()
 check(exe.name == "xenia_canary_netplay" and os.access(exe, os.X_OK), exe)
 inf = netplay.info()
