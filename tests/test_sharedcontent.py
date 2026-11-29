@@ -64,12 +64,13 @@ write(shared / "0000000000000000" / "4D53085B" / "000B0000" / "TU_1", b"title up
 # while Edge runs, nothing moves
 SC.edge_running = lambda: True
 r = SC.unify()
-check(r == {"skipped": "Xenia Edge is running"} and (prof / "Account").exists())
+check(r["skipped"] == "Xenia Edge running" and r["moved"] == 0 and (prof / "Account").exists(), r)
+check(tomlio.load(edge_toml)["Storage"].get("content_root") is None)              # Edge's config untouched
 SC.edge_running = lambda: False
 
 r = SC.unify()
 check(r["moved"] == 2 and r["same"] == 1 and r["kept_aside"] == 1, r)
-check(r["from"] == str(own) and r["to"] == str(shared))
+check(r["from"] == str(own) and r["to"] == str(shared) and str(edge_toml) in r["configs"], r)
 moved_prof = shared / "E0300000ABCDEF01" / "FFFE07D1" / "00010000" / "E0300000ABCDEF01"
 check(gamer.Profile("E0300000ABCDEF01", moved_prof).gamertag == "zipper89")
 check((shared / "E0300000ABCDEF01" / "4D53085B" / "00000001" / "save1" / "data").read_bytes() == b"edge save")
@@ -100,6 +101,29 @@ write(own / "0000000000000000", b"odd file")
 r = SC.unify()
 check(r["kept_aside"] == 1 and (shared / "0000000000000000").is_dir())
 check((Path(r["kept_aside_in"]) / "0000000000000000").read_bytes() == b"odd file")
+
+# Netplay started from the file manager: $HOME/Xenia/xenia-canary-netplay.config.toml
+np_prog = emu / "xenia-netplay" / "emulator"
+write(np_prog / "xenia_canary_netplay", b"\x7fELF")
+np_cfg = home / "Xenia" / "xenia-canary-netplay.config.toml"
+check(not np_cfg.exists())
+r = SC.unify()                                    # installed, not started on its own yet: set up ahead
+check(np_cfg.is_file() and tomlio.load(np_cfg)["Storage"]["content_root"] == str(shared), r)
+check(SC.unify() is None)                         # nothing more to do
+# it was started on its own before the fix: its own content folder holds a profile
+write(np_cfg, '[Storage]\n')
+nprof = own / "E0300000ABCDEF03" / "FFFE07D1" / "00010000" / "E0300000ABCDEF03"
+write(nprof / "Account", gamer.encrypt_account(gamer.new_account_info("NetGuy")))
+r = SC.unify()
+check(r["moved"] == 1 and tomlio.load(np_cfg)["Storage"]["content_root"] == str(shared), r)
+check("NetGuy" in [p.gamertag for p in gamer.profiles(shared)])
+# its log names another storage root: that config is set up too
+other = P.USERDATA / "np-storage"
+other.mkdir()
+write(np_prog / "xenia.log", f"i> 00000001 Storage root: {other}\ni> 00000001 Content root: {other}/content\n")
+r = SC.unify()
+check((other / "xenia-canary-netplay.config.toml").is_file(), r)
+check(tomlio.load(other / "xenia-canary-netplay.config.toml")["Storage"]["content_root"] == str(shared))
 
 # Netplay: a launch first brings Edge's profiles over, then uses the shared folder
 from xenia_manager import netplay  # noqa: E402

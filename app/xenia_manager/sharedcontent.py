@@ -1,23 +1,26 @@
 """One content folder for every Xenia build.
 
-Xenia Edge started without HippOS's storage root keeps its own content
-folder (<storage_root>/content, e.g. $HOME/Xenia/content), so title updates,
-DLC and saves installed into the shared folder (/userdata/saves/xbox360,
-used by Canary, Netplay and HippOS's launcher) don't show up in it, and its
-gamer profiles and saves don't show up anywhere else.
+A Xenia build started on its own (from a file manager or the desktop, not
+from EmulationStation or Xenia Manager) uses its own storage root, $HOME/Xenia
+or its program folder with portable.txt, and keeps a content folder there
+(<storage_root>/content). Title updates, DLC and saves installed into the
+shared folder (/userdata/saves/xbox360, used by HippOS's launcher, Canary and
+Netplay from Xenia Manager) don't show up in it, and its gamer profiles and
+saves don't show up anywhere else.
 
-`unify()` moves everything from Edge's own folder into the shared one and
-sets Storage.content_root in Edge's config to the shared folder, the same
-setting HippOS's launcher uses. Nothing is overwritten: when both folders
-hold a file at the same place with different contents, the shared one is
-kept and Edge's copy goes to the backups folder.
+`unify()` finds every such config, for Edge, Canary and Netplay, moves the
+content folder it uses into the shared one and sets Storage.content_root to
+the shared folder. It also writes that setting for builds that haven't been
+started on their own yet, so their first standalone start already shares.
+Nothing is overwritten: when both folders hold a file at the same place with
+different contents, the shared one is kept and the other copy goes to the
+backups folder.
 """
 
 from __future__ import annotations
 
 import filecmp
 import logging
-import os
 import shutil
 import subprocess
 import time
@@ -29,49 +32,86 @@ from . import tomlio
 
 log = logging.getLogger("xenia_manager.sharedcontent")
 
+# build -> (config file name, program names, its program folder)
+def _builds() -> dict[str, tuple[str, tuple[str, ...], Optional[Path]]]:
+    emu = P.HIPPOS_EMULATORS
+    edge_prog = P._hippos_edge_marker()
+    return {
+        "xenia-edge": ("xenia-edge.config.toml", ("xenia-edge.bin", "xenia-edge", "xenia_edge"),
+                       edge_prog.parent if edge_prog.exists() else None),
+        "xenia-canary": ("xenia-canary.config.toml", ("xenia_canary", "xenia-canary"),
+                         emu / "xenia-canary" / "emulator" if (emu / "xenia-canary" / "emulator").is_dir() else None),
+        "xenia-netplay": ("xenia-canary-netplay.config.toml", ("xenia_canary_netplay",),
+                          P.netplay_paths().program if P.netplay_paths().program.is_dir() else None),
+    }
+
 EDGE_PROCESSES = ("xenia-edge.bin", "xenia-edge", "xenia_edge")
 
 
 def shared_root() -> Path:
-    """The folder every build should use: Canary's (or HippOS's default)."""
-    for v in P.variants():
-        if v.key == "xenia-edge" or not v.toml.is_file():
-            continue
-        root = P._toml_content_root(v.toml, explicit_only=True)
+    """The folder every build should use: Canary's from HippOS (or the default)."""
+    canary = P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
+    if canary.is_file():
+        root = P._toml_content_root(canary, explicit_only=True)
         if root:
             return root
     return P.DEFAULT_CONTENT_ROOT
 
 
+def _same(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return a == b
+
+
+def standalone_configs() -> list[tuple[str, Path]]:
+    """(build, config file) for each place a build started on its own keeps,
+    or will keep, its config. Files may not exist yet."""
+    if P.detect_os() != "hippos":
+        return []
+    out: list[tuple[str, Path]] = []
+    users = [d for d in P._user_xenia_dirs() if d.is_dir()]
+    for build, (name, _procs, prog) in _builds().items():
+        if prog is None:
+            continue                                      # not installed
+        places: list[Path] = []
+        logged = P.edge_log_roots(prog / "x").get("storage")
+        if logged:
+            places.append(logged)
+        if (prog / "portable.txt").exists():
+            places.append(prog)
+        places += users
+        for d in places:
+            cfg = d / name
+            if not any(_same(cfg, c) for _, c in out):
+                out.append((build, cfg))
+    return out
+
+
 def edge_root() -> Optional[tuple[Path, Path]]:
     """(Edge's config, the content folder it uses) when that isn't the shared one."""
-    if P.detect_os() != "hippos":
-        return None
-    try:
-        edge = P.variant("xenia-edge")
-    except KeyError:
-        return None
-    if not edge.toml.is_file():
-        return None
-    root = P._toml_content_root(edge.toml)
-    if root is None:
-        return None
     shared = shared_root()
-    try:
-        same = root.resolve() == shared.resolve()
-    except OSError:
-        same = root == shared
-    return None if same else (edge.toml, root)
+    for build, cfg in standalone_configs():
+        if build == "xenia-edge" and cfg.is_file():
+            root = P._toml_content_root(cfg)
+            if root and not _same(root, shared):
+                return cfg, root
+    return None
 
 
-def edge_running() -> bool:
-    for name in EDGE_PROCESSES:
+def running(build: str) -> bool:
+    for name in _builds()[build][1]:
         try:
             if subprocess.run(["pgrep", "-x", name], capture_output=True, timeout=5).returncode == 0:
                 return True
         except (OSError, subprocess.SubprocessError):
             return False
     return False
+
+
+def edge_running() -> bool:
+    return running("xenia-edge")
 
 
 def _merge(src: Path, dest: Path, conflicts: Path, counts: dict[str, int]) -> None:
@@ -106,41 +146,67 @@ def _keep_aside(entry: Path, conflicts: Path, counts: dict[str, int]) -> None:
 
 
 def unify() -> Optional[dict]:
-    """Move Edge's own content into the shared folder and point Edge at it.
+    """Move every standalone build's own content into the shared folder and
+    point its config there.
 
-    Returns what was done, or None when there was nothing to do. Skipped
-    (and retried next time) while Edge is running, since Edge rewrites its
+    Returns what was done, or None when there was nothing to do. A build that
+    is running is skipped (and retried next time), since Xenia rewrites its
     config when it exits.
     """
-    found = edge_root()
-    if not found:
-        return None
-    toml, root = found
-    if edge_running():
-        log.info("Edge uses its own content folder %s; will move it once Edge is closed", root)
-        return {"skipped": "Xenia Edge is running"}
     shared = shared_root()
-    shared.mkdir(parents=True, exist_ok=True)
+    todo = []
+    for build, cfg in standalone_configs():
+        if cfg.is_file():
+            try:
+                explicit = P._toml_content_root(cfg, explicit_only=True)
+            except Exception:
+                continue
+            if explicit and _same(explicit, shared):
+                continue
+            todo.append((build, cfg, P._toml_content_root(cfg)))
+        elif cfg.parent.is_dir():
+            todo.append((build, cfg, None))               # not started on its own yet: set it up ahead
+    if not todo:
+        return None
+    busy = sorted({b for b, _, _ in todo if running_check(b)})
+    if busy:
+        labels = ", ".join(P.variant(b).label for b in busy)
+        log.info("%s running; its content folder will be moved once it's closed", labels)
+        todo = [t for t in todo if t[0] not in busy]
     counts = {"moved": 0, "same": 0, "kept_aside": 0}
     conflicts = P.BACKUP_DIR / f"edge-content-{time.strftime('%Y%m%d-%H%M%S')}"
     n = 1
     while conflicts.exists():
         n += 1
         conflicts = conflicts.with_name(f"edge-content-{time.strftime('%Y%m%d-%H%M%S')}-{n}")
-    if root.is_dir() and not root.is_symlink():
-        _merge(root, shared, conflicts, counts)
-    data = tomlio.load(toml)
-    tomlio.set_path(data, "Storage.content_root", str(shared))
-    tomlio.save(toml, data)
-    if root.is_dir() and not any(root.iterdir()):
-        try:
-            root.rmdir()
-        except OSError:
-            pass
-    result = {"from": str(root), "to": str(shared), "config": str(toml), **counts,
+    moved_from: list[str] = []
+    configs: list[str] = []
+    for build, cfg, root in todo:
+        if root is not None and root.is_dir() and not root.is_symlink() and not _same(root, shared):
+            before = counts["moved"] + counts["same"] + counts["kept_aside"]
+            shared.mkdir(parents=True, exist_ok=True)
+            _merge(root, shared, conflicts, counts)
+            if counts["moved"] + counts["same"] + counts["kept_aside"] > before:
+                moved_from.append(str(root))
+            if not any(root.iterdir()):
+                try:
+                    root.rmdir()
+                except OSError:
+                    pass
+        data = tomlio.load(cfg) if cfg.is_file() else {}
+        tomlio.set_path(data, "Storage.content_root", str(shared))
+        tomlio.save(cfg, data)
+        configs.append(str(cfg))
+    result = {"to": str(shared), "from": ", ".join(moved_from), "configs": configs, **counts,
               "kept_aside_in": str(conflicts) if counts["kept_aside"] else ""}
-    log.info("Edge now uses the shared content folder: %s", result)
+    if busy:
+        result["skipped"] = ", ".join(P.variant(b).label for b in busy) + " running"
+    log.info("content folders shared: %s", result)
     return result
+
+
+def running_check(build: str) -> bool:
+    return edge_running() if build == "xenia-edge" else running(build)
 
 
 def unify_quietly() -> Optional[dict]:

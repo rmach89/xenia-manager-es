@@ -30,17 +30,17 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
         P.INBOX_DIR.mkdir(parents=True, exist_ok=True)
         scan_task(app)
         background_update_check(app)
-        if moved and "skipped" in moved:
-            app.message("Xenia Edge is open",
-                        "Edge keeps its own content folder, so it can't see updates, DLC and saves "
-                        "added here. Close Edge and reopen Xenia Manager to move everything into "
-                        f"the shared folder.")
-        elif moved:
+        if moved and moved.get("skipped"):
+            app.message("Close Xenia first",
+                        f"{moved['skipped']}. Started on its own, it keeps a separate content folder, so it "
+                        "can't see the updates, DLC, saves and gamer profiles here. Close it and reopen "
+                        "Xenia Manager to move everything into the shared folder.")
+        elif moved and moved["moved"]:
             extra = (f"\n\n{moved['kept_aside']} file(s) existed in both places with different "
-                     f"contents; the shared ones were kept and Edge's copies saved in "
+                     f"contents; the shared ones were kept and the others saved in "
                      f"{moved['kept_aside_in']}.") if moved["kept_aside"] else ""
-            app.message("Xenia Edge now shares content",
-                        f"Edge now uses {moved['to']} like the other Xenia builds, so it sees the "
-                        f"same title updates, DLC, saves and gamer profiles. {moved['moved']} file(s) "
-                        f"moved from {moved['from']}.{extra}")
+            app.message("Every Xenia now shares content",
+                        f"Edge, Canary and Netplay now all use {moved['to']}, even when started on their "
+                        f"own, so they see the same title updates, DLC, saves and gamer profiles. "
+                        f"{moved['moved']} file(s) moved from {moved['from']}.{extra}")
     return app.run()
