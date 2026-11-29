@@ -170,9 +170,16 @@ from xenia_manager import content, profiles  # noqa: E402
 prof = profiles.load(tc.TID)
 print("profile:", prof.settings, prof.patches, prof.emulator)
 assert profiles.load(profiles.GLOBAL).arcade_license == -1
-assert profiles.load("58410B00").settings["Content.license_mask"] == 0, profiles.load("58410B00").settings
-assert prof.settings.get("GPU.draw_resolution_scale_x+GPU.draw_resolution_scale_y") == 2
-assert prof.settings.get("GPU.framerate_limit") == 60 and "Storage.content_root" not in prof.settings, prof.settings
+conf = (P.HOME / "batocera.conf").read_text()
+# shared settings live in EmulationStation's keys now
+assert profiles.get_setting("58410B00", "Content.license_mask", "Arcade.xbox360") == 0
+assert 'xbox360["Arcade.xbox360"].xenia_license=0' in conf, conf
+assert profiles.get_setting(tc.TID, "GPU.draw_resolution_scale_x+GPU.draw_resolution_scale_y", "Game.iso") == 2
+assert 'xbox360["Game.iso"].xenia_edge_resolution_scale=2' in conf
+assert prof.settings.get("GPU.draw_resolution_scale_x+GPU.draw_resolution_scale_y") == 2   # copy for Canary/Xenia
+assert profiles.get_setting(tc.TID, "GPU.framerate_limit", "Game.iso") == 60
+assert 'xbox360["Game.iso"].xenia_vsync_fps=60' in conf and "GPU.framerate_limit" not in prof.settings
+assert "Storage.content_root" not in profiles.all_settings(tc.TID, "Game.iso")
 assert prof.patches and prof.emulator == "xenia"
 assert any(i.enabled for i in content.list_items(tc.TID, xbox.TYPE_TU))
 assert not any(i.enabled for i in content.list_items(tc.TID, xbox.TYPE_DLC))

@@ -136,6 +136,10 @@ def recover_stale() -> None:
 
 def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float = 900,
                   late: bool = False) -> None:
+    try:
+        profiles.migrate_to_es()
+    except Exception as e:  # never block a launch
+        log.warning("settings migration failed: %s", e)
     lock = P.RUN_DIR / f"{launcher_pid}.lock"
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -167,7 +171,8 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
 def _handle(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float, late: bool) -> None:
     game = library.find(rom)
     key = game.key
-    settings = profiles.effective_settings(key, arcade=game.is_arcade)
+    # anything to do at all? (which build starts is only known once its config is written)
+    settings = profiles.effective_settings(key, arcade=game.is_arcade, rom_name=game.rom_name)
     prof = profiles.load(key)
     selection = {f: s for f, s in prof.patches.items() if s}
     wants_patches = any(any(s.values()) for s in selection.values())
@@ -203,6 +208,8 @@ def _handle(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float
         time.sleep(POLL)
 
     _wait_stable(target.toml)
+    # leave settings this build already takes from EmulationStation's options to its launcher
+    settings = profiles.effective_settings(key, arcade=game.is_arcade, build=target.key, rom_name=game.rom_name)
     if wants_patches:
         settings = dict(settings)
         settings["General.apply_patches"] = True

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import __version__, content, gamer, library, netplay, onlinedata, patches, playtime, profiles, saves, tomlio, xbox
+from .. import __version__, content, essync, gamer, library, netplay, onlinedata, patches, playtime, profiles, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen
 
@@ -74,7 +74,7 @@ class Home(Screen):
                  hint="Full game unlocks arcade titles that start as trials. Try All licenses if one still "
                       "says Trial. Applies to arcade games only; each game can override it."),
             Item("Settings for all games", lambda: app.push(ProfileScreen(app, profiles.GLOBAL, "All games")),
-                 value=lambda: _count_label(len(profiles.load(profiles.GLOBAL).settings), "changed"),
+                 value=lambda: _count_label(len(profiles.all_settings(profiles.GLOBAL)), "changed"),
                  hint="Defaults applied to every game. A game's own settings win over these."),
             Item("Download latest patches", lambda: download_patches_task(app),
                  hint="Fetches xenia-canary/game-patches (and Netplay patches when Netplay is installed)."),
@@ -228,8 +228,8 @@ class GameScreen(Screen):
             self.items += [Item("Title updates", enabled=False, hint=no_id),
                            Item("DLC", enabled=False, hint=no_id),
                            Item("Patches", enabled=False, hint=no_id)]
-        self.items.append(Item("Game settings", lambda: app.push(ProfileScreen(app, g.key, g.name, g.title_id)),
-                               value=lambda: _count_label(len(prof.settings), "changed")))
+        self.items.append(Item("Game settings", lambda: app.push(ProfileScreen(app, g.key, g.name, g.title_id, g)),
+                               value=lambda: _count_label(len(profiles.all_settings(g.key, g.rom_name)), "changed")))
         if tid:
             self.items.append(Item("Saves", lambda: app.push(SavesScreen(app, g)),
                                    value=lambda: f"{len(saves.backups(tid))} backup(s)"))
@@ -285,7 +285,7 @@ class GameScreen(Screen):
         if netplay.installed() and P.detect_os() == "hippos":
             self.items.append(Item("Play with Xenia Netplay now", lambda: app.run_external(lambda: netplay.launch(g.path)),
                                    hint="Starts this game in Xenia Netplay straight away."))
-        if not prof.is_empty:
+        if not prof.is_empty or profiles.all_settings(g.key, g.rom_name):
             self.items.append(Item("Reset this game's profile", lambda: app.confirm(
                 "Reset profile", f"Remove all custom settings and patch choices for {g.name}?", self._reset)))
 
@@ -299,28 +299,25 @@ class GameScreen(Screen):
                          f"Reported on the Xenia Canary tracker:\n{c.get('url', '')}")
 
     def _license_value(self) -> str:
-        own = profiles.load(self.game.key).settings.get(profiles.LICENSE_KEY)
+        own = profiles.get_setting(self.game.key, profiles.LICENSE_KEY, self.game.rom_name,
+                                   essync.game_build(self.game.rom_name))
         if own is not None:
             return profiles.license_label(own)
         glob = profiles.load(profiles.GLOBAL).arcade_license
         return f"{profiles.license_label(glob)} (all arcade games)" if glob is not None else "System default"
 
     def _cycle_license(self, step: int) -> None:
-        p = profiles.load(self.game.key)
+        g = self.game
         vals = [v for _, v in profiles.ARCADE_CHOICES]
-        cur = p.settings.get(profiles.LICENSE_KEY)
+        cur = profiles.get_setting(g.key, profiles.LICENSE_KEY, g.rom_name, essync.game_build(g.rom_name))
         idx = vals.index(cur) if cur in vals else 0
         new = vals[(idx + step) % len(vals)]
-        if new is None:
-            p.settings.pop(profiles.LICENSE_KEY, None)
-        else:
-            p.settings[profiles.LICENSE_KEY] = new
-        p.name, p.rom = self.game.name, self.game.path
-        profiles.save(p)
+        profiles.set_setting(g.key, profiles.LICENSE_KEY, new, g.rom_name, name=g.name, rom_path=g.path)
 
     def _reset(self) -> None:
         if profiles.load(self.game.key).emulator:
             profiles.set_game_emulator(self.game.rom_name, None)
+        profiles.clear_settings(self.game.key, self.game.rom_name)   # also EmulationStation's options
         profiles.delete(self.game.key)
         self.app.toast("Profile reset")
 
@@ -469,21 +466,30 @@ def _fmt(v: Any) -> str:
 
 
 class ProfileScreen(Screen):
-    def __init__(self, app: App, key: str, label: str, title_id: Optional[str] = None):
+    def __init__(self, app: App, key: str, label: str, title_id: Optional[str] = None,
+                 game: Optional[library.Game] = None):
         super().__init__(app)
         self.key = key
         self.title_id = title_id
+        self.game = game
+        self.rom_name = game.rom_name if game else None
         self.title = f"Settings - {label}"
+
+    @property
+    def build_key(self) -> Optional[str]:
+        return essync.game_build(self.rom_name) if self.game else None
 
     def build(self) -> None:
         prof = profiles.load(self.key)
-        self.subtitle = "Left/Right to change, X to reset. Applied next time a game starts from EmulationStation."
+        self.subtitle = ("Left/Right to change, X to reset. * = also in EmulationStation's "
+                         "Advanced options (ES shows changes after it restarts).")
         self.items = []
         for s in profiles.CATALOG:
             options: list[tuple[str, Any]] = [("Default", None)]
             options += [("On", True), ("Off", False)] if s.kind == "bool" else s.choices
+            shared = essync.is_shared(s.key) and (self.game is not None or self.key == profiles.GLOBAL)
             self.items.append(Item(
-                s.label,
+                ("* " if shared else "") + s.label,
                 left=(lambda s=s, o=options: self._cycle(s, o, -1)),
                 right=(lambda s=s, o=options: self._cycle(s, o, 1)),
                 value=(lambda s=s, o=options: self._label(s, o)),
@@ -496,12 +502,13 @@ class ProfileScreen(Screen):
                 value=lambda: "Available" if avail else ("Not listed" if onlinedata.age() is not None else "Check"),
                 hint="Recommended settings for this game from the community optimized-settings list."))
         n_raw = len([k for k in prof.settings if k not in {s.key for s in profiles.CATALOG}])
-        self.items.append(Item("More settings...", lambda: self.app.push(RawSettingsScreen(self.app, self.key)),
+        self.items.append(Item("More settings...", lambda: self.app.push(RawSettingsScreen(self.app, self.key, self.game)),
                                value=lambda: _count_label(n_raw, "changed"),
                                hint="Every option from Xenia's own config file."))
-        if prof.settings:
+        if profiles.all_settings(self.key, self.rom_name):
             self.items.append(Item("Reset all settings", lambda: self.app.confirm(
-                "Reset", "Put every setting back to default?", self._reset_all)))
+                "Reset", "Put every setting back to default?\n(This also clears the matching "
+                         "EmulationStation Advanced options.)", self._reset_all)))
 
     def _optimized(self) -> None:
         tid = self.title_id
@@ -515,23 +522,25 @@ class ProfileScreen(Screen):
             more = f"\n...and {len(usable) - 10} more" if len(usable) > 10 else ""
 
             def apply() -> None:
-                prof = profiles.load(self.key)
-                prof.settings.update(usable)
-                profiles.save(prof)
+                for k, v in usable.items():
+                    self._set(k, v)
                 self.app.toast(f"Applied {len(usable)} setting(s)")
             self.app.confirm("Optimized settings", f"Add these to this game's settings?\n{lines}{more}", apply, "Apply")
 
         self.app.task("Fetching optimized settings", lambda report: onlinedata.optimized_settings(tid), done)
 
+    def _get(self, dotted: str) -> Any:
+        return profiles.get_setting(self.key, dotted, self.rom_name, self.build_key)
+
     def _label(self, s: profiles.Setting, options) -> str:
-        cur = profiles.load(self.key).settings.get(s.key)
+        cur = self._get(s.key)
         for lbl, val in options:
             if val is not None and val == cur and type(val) is type(cur):
                 return lbl
         return "Default" if cur is None else _fmt(cur)
 
     def _cycle(self, s: profiles.Setting, options, step: int) -> None:
-        cur = profiles.load(self.key).settings.get(s.key)
+        cur = self._get(s.key)
         idx = 0
         for i, (_, val) in enumerate(options):
             if val is not None and val == cur and type(val) is type(cur):
@@ -539,25 +548,31 @@ class ProfileScreen(Screen):
         self._set(s.key, options[(idx + step) % len(options)][1])
 
     def _set(self, dotted: str, value: Any) -> None:
-        prof = profiles.load(self.key)
-        if value is None:
-            prof.settings.pop(dotted, None)
-        else:
-            prof.settings[dotted] = value
-        profiles.save(prof)
+        g = self.game
+        profiles.set_setting(self.key, dotted, value, self.rom_name,
+                             name=g.name if g else "", rom_path=g.path if g else None)
 
     def _reset_all(self) -> None:
-        prof = profiles.load(self.key)
-        prof.settings = {}
-        profiles.save(prof)
+        profiles.clear_settings(self.key, self.rom_name)
 
 
 class RawSettingsScreen(Screen):
     title = "More settings"
 
-    def __init__(self, app: App, key: str):
+    def __init__(self, app: App, key: str, game: Optional[library.Game] = None):
         super().__init__(app)
         self.key = key
+        self.game = game
+        self.rom_name = game.rom_name if game else None
+
+    def _get(self, dotted: str) -> Any:
+        build = essync.game_build(self.rom_name) if self.game else None
+        return profiles.get_setting(self.key, dotted, self.rom_name, build)
+
+    def _put(self, dotted: str, value: Any) -> None:
+        g = self.game
+        profiles.set_setting(self.key, dotted, value, self.rom_name,
+                             name=g.name if g else "", rom_path=g.path if g else None)
 
     def _reference(self) -> tuple[Optional[P.Variant], dict]:
         for v in P.variants():
@@ -576,7 +591,7 @@ class RawSettingsScreen(Screen):
             self.items.append(Item("Start any Xbox 360 game once so Xenia creates its config file.", enabled=False))
             return
         self.subtitle = f"From {v.label}'s config. Left/Right to change, X to reset.  * = changed"
-        overrides = profiles.load(self.key).settings
+        overrides = profiles.all_settings(self.key, self.rom_name)
         section = None
         for dotted, base in sorted(tomlio.flatten(data).items()):
             if dotted in profiles.PROTECTED or not isinstance(base, (bool, int, float)):
@@ -590,28 +605,22 @@ class RawSettingsScreen(Screen):
                 ("* " if dotted in overrides else "") + name,
                 left=(lambda d=dotted, b=base: self._step(d, b, -1)),
                 right=(lambda d=dotted, b=base: self._step(d, b, 1)),
-                value=(lambda d=dotted, b=base: _fmt(profiles.load(self.key).settings.get(d, b))),
+                value=(lambda d=dotted, b=base: _fmt(v if (v := self._get(d)) is not None else b)),
                 options=(lambda d=dotted: self._reset(d)), hint=dotted))
 
     def _step(self, dotted: str, base: Any, step: int) -> None:
-        prof = profiles.load(self.key)
-        cur = prof.settings.get(dotted, base)
+        cur = self._get(dotted)
+        cur = base if cur is None else cur
         if isinstance(base, bool):
             new: Any = not bool(cur)
         elif isinstance(base, int):
             new = int(cur) + step
         else:
             new = round(float(cur) + 0.1 * step, 3)
-        if new == base and type(new) is type(base):
-            prof.settings.pop(dotted, None)
-        else:
-            prof.settings[dotted] = new
-        profiles.save(prof)
+        self._put(dotted, None if (new == base and type(new) is type(base)) else new)
 
     def _reset(self, dotted: str) -> None:
-        prof = profiles.load(self.key)
-        prof.settings.pop(dotted, None)
-        profiles.save(prof)
+        self._put(dotted, None)
 
 
 # ---------------------------------------------------------------------------

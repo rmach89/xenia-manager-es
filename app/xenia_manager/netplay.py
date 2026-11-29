@@ -328,7 +328,7 @@ def base_settings() -> dict[str, Any]:
     }
 
 
-def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
+def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool = False) -> Path:
     """Write Netplay's config for this launch: the host's Xenia settings
     (when given), Netplay's own saved keys, then this game's profile."""
     data: dict = {}
@@ -357,7 +357,16 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
     for k, v in base_settings().items():
         tomlio.set_path(data, k, v)
     game = library.find(rom)
-    settings = profiles.effective_settings(game.key, arcade=game.is_arcade)
+    # Netplay's launchers read EmulationStation's options for the build they
+    # build on (Edge on Batocera, Canary on HippOS); leave those to them.
+    settings = profiles.effective_settings(game.key, arcade=game.is_arcade, build="xenia-netplay",
+                                           rom_name=Path(rom).name)
+    if es_values:
+        # started straight from the app: no system launcher has applied
+        # EmulationStation's options, so apply them here (all games, then this game)
+        from . import essync
+        es = {**essync.all_for(None, "xenia-netplay"), **essync.all_for(Path(rom).name, "xenia-netplay")}
+        settings = {**es, **settings}
     prof = profiles.load(game.key)
     selection = {f: s for f, s in prof.patches.items() if s}
     if any(any(s.values()) for s in selection.values()):
@@ -392,7 +401,7 @@ def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
         base = P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
     elif P.detect_os() == "batocera":
         base = P.HOME / "configs" / "Xenia" / "xenia-edge.config.toml"
-    cfg = prepare_config(rom, base_toml=base)
+    cfg = prepare_config(rom, base_toml=base, es_values=True)
     env = dict(os.environ, SDL_JOYSTICK_HIDAPI="0")
     return [str(exe), f"--config={cfg}", target], env
 

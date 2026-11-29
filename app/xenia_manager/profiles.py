@@ -40,7 +40,7 @@ RESOLUTIONS = ["640x480", "640x576", "720x480", "720x576", "800x600", "848x480",
                "1440x900", "1680x1050", "1920x540", "1920x1080"]
 
 CATALOG: list[Setting] = [
-    Setting("GPU.gpu", "Graphics API", "choice", _c(("Vulkan", "vulkan"), ("D3D12", "d3d12"), ("Any", "any")),
+    Setting("GPU.gpu", "Graphics API", "choice", _c(("Vulkan", "vulkan"), ("D3D12", "d3d12")),
             "Xenia Edge is Vulkan only."),
     Setting("GPU.draw_resolution_scale_x+GPU.draw_resolution_scale_y", "Resolution scale", "choice",
             _c(("1x (native)", 1), ("2x", 2), ("3x", 3)), "Upscales the game. Needs a strong GPU."),
@@ -48,7 +48,7 @@ CATALOG: list[Setting] = [
             [(r, i) for i, r in enumerate(RESOLUTIONS)]),
     Setting("GPU.vsync", "VSync", "bool"),
     Setting("GPU.framerate_limit", "Frame rate limit", "choice",
-            _c(("Off", 0), ("30", 30), ("60", 60), ("120", 120), ("144", 144))),
+            _c(("Off", 0), ("30", 30), ("50", 50), ("60", 60), ("120", 120), ("144", 144), ("165", 165))),
     Setting("Content.license_mask", "Xbox Live Arcade license", "choice",
             _c(("Full game", 1), ("All licenses", -1), ("Trial only", 0)),
             "Full game unlocks most arcade games. Try All licenses if one still says Trial."),
@@ -176,14 +176,130 @@ def all_profiles() -> list[Profile]:
     return [load(f.stem) for f in sorted(P.PROFILES_DIR.glob("*.json"))]
 
 
-def effective_settings(key: str, arcade: bool = False) -> dict[str, Any]:
+def _scope(key: str, rom_name: Optional[str]) -> tuple[bool, Optional[str]]:
+    """(usable, conf scope) for EmulationStation keys: all games for the
+    global profile, the game's own keys when its ROM name is known."""
+    if key == GLOBAL:
+        return True, None
+    return bool(rom_name), rom_name
+
+
+def get_setting(key: str, dotted: str, rom_name: Optional[str] = None, build: Optional[str] = None) -> Any:
+    """A setting's current value for a game (or all games), or None for default.
+    Settings EmulationStation also offers come from EmulationStation's keys."""
+    from . import essync
+    ok, scope = _scope(key, rom_name)
+    if ok and essync.is_shared(dotted):
+        v = essync.read(dotted, scope, build)
+        if v is not None:
+            return v
+    return load(key).settings.get(dotted)
+
+
+def set_setting(key: str, dotted: str, value: Any, rom_name: Optional[str] = None,
+                name: str = "", rom_path: Optional[str] = None) -> None:
+    """Change a setting (None = back to default). Shared settings are written
+    to EmulationStation's keys so its Advanced options show the same value;
+    Xenia Manager keeps its own copy only for builds that lack the option."""
+    from . import essync
+    ok, scope = _scope(key, rom_name)
+    shared = ok and essync.is_shared(dotted)
+    if shared:
+        essync.write(dotted, scope, value)
+    prof = load(key)
+    if not shared or essync.needs_profile_copy(dotted):
+        if value is None:
+            prof.settings.pop(dotted, None)
+        else:
+            prof.settings[dotted] = value
+    else:
+        prof.settings.pop(dotted, None)
+    if name:
+        prof.name = name
+    if rom_path:
+        prof.rom = rom_path
+    save(prof)
+
+
+def all_settings(key: str, rom_name: Optional[str] = None, build: Optional[str] = None) -> dict[str, Any]:
+    """Everything set for a game or all games: Xenia Manager's own settings
+    plus the shared ones EmulationStation holds."""
+    from . import essync
+    merged = dict(load(key).settings)
+    ok, scope = _scope(key, rom_name)
+    if ok:
+        merged.update(essync.all_for(scope, build))
+    return merged
+
+
+def clear_settings(key: str, rom_name: Optional[str] = None) -> None:
+    from . import essync
+    ok, scope = _scope(key, rom_name)
+    if ok:
+        for dotted in list(essync.all_for(scope)):
+            essync.write(dotted, scope, None)
+    prof = load(key)
+    prof.settings = {}
+    save(prof)
+
+
+def effective_settings(key: str, arcade: bool = False, build: Optional[str] = None,
+                       rom_name: Optional[str] = None) -> dict[str, Any]:
+    """What the launch hook applies on top of the launcher's own config.
+    Settings the launcher already takes from EmulationStation's keys for this
+    build are left to it."""
+    from . import essync
     glob = load(GLOBAL)
     merged = dict(glob.settings)
+    game_settings = load(key).settings if key != GLOBAL else {}
+    merged.update(game_settings)
+    def leave_to_launcher(k: str) -> bool:
+        if not essync.handled_by_es(k, build):
+            return False
+        if build in essync.NOT_APPLICABLE.get(k, set()) or essync.needs_profile_copy(k):
+            return True          # our copy is for other builds; this one reads EmulationStation's key
+        # a value from before settings were shared (not moved, e.g. ROM unknown):
+        # still applied unless EmulationStation now holds one for this game or all games
+        return (essync.read(k, rom_name, build) if rom_name else None) is not None \
+            or essync.read(k, None, build) is not None
+    merged = {k: v for k, v in merged.items() if not leave_to_launcher(k)}
     if arcade and glob.arcade_license is not None:
-        merged[LICENSE_KEY] = glob.arcade_license
-    if key != GLOBAL:
-        merged.update(load(key).settings)
+        own = game_settings.get(LICENSE_KEY)
+        if own is None and rom_name:
+            own = essync.read(LICENSE_KEY, rom_name, build)
+        if own is None:
+            merged[LICENSE_KEY] = glob.arcade_license
     return {k: v for k, v in merged.items() if k not in PROTECTED}
+
+
+SYNC_MARKER = P.DATA_DIR / ".es-sync-v1"
+
+
+def migrate_to_es() -> int:
+    """One time (1.4.0): move shared settings from Xenia Manager's profiles
+    into EmulationStation's keys. A value EmulationStation already has wins."""
+    from . import essync
+    if SYNC_MARKER.exists() or P.detect_os() not in ("batocera", "hippos"):
+        return 0
+    moved = 0
+    for prof in all_profiles():
+        rom_name = Path(prof.rom).name if prof.rom else None
+        ok, scope = _scope(prof.key, rom_name)
+        if not ok:
+            continue
+        changed = False
+        for dotted in [d for d in prof.settings if essync.is_shared(d)]:
+            if essync.read(dotted, scope) is None:
+                essync.write(dotted, scope, prof.settings[dotted])
+                moved += 1
+            if not essync.needs_profile_copy(dotted):
+                prof.settings.pop(dotted)
+                changed = True
+        if changed:
+            save(prof)
+    P.ensure_data_dirs()
+    SYNC_MARKER.write_text("1")
+    return moved
 
 
 def export_profile(key: str, dest_dir: Path = P.EXPORT_DIR) -> Path:
@@ -253,7 +369,7 @@ def _get_key(key: str) -> Optional[str]:
         return None
     for ln in conf.read_text(encoding="utf-8", errors="replace").splitlines():
         if ln.startswith(key + "="):
-            return ln.split("=", 1)[1].strip() or None
+            return ln[len(key) + 1:].strip() or None      # game names may contain '=' 
     return None
 
 

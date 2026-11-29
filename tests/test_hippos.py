@@ -123,7 +123,7 @@ os.environ.setdefault("XM_APP_DIR", "")
 spec = importlib.util.spec_from_file_location(link.stem, link)     # how HippOS loads it
 mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
 check("xenia-netplay" in reg.REGISTERED and reg.REGISTERED["xenia-netplay"].hotkeys == "xenia-canary")
-p = profiles.load(tc.TID); p.settings = {"GPU.vsync": False}; profiles.save(p)
+profiles.set_setting(tc.TID, "GPU.vsync", False, rom.name)       # lands in hippos.conf
 rc = reg.REGISTERED["xenia-netplay"].launch(sh.LaunchContext("xbox360", rom))
 cmd, env, cwd = sh.LAUNCHES[-1]
 check(rc == 0 and cmd == [str(netplay.exe_path()), f"--config={n.toml}", str(rom)], cmd)

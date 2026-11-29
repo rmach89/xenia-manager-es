@@ -113,8 +113,47 @@ back when the game exits.
 * **HippOS:** the `xenia_manager` service watches for Xbox 360 launches, since
   HippOS has no game-start hook.
 
-EmulationStation's own per-game "Advanced options" still work; Xenia Manager's
-settings win where both set the same thing.
+### Shared with EmulationStation's Advanced options
+
+Settings that EmulationStation's per-game **Advanced options** also has are stored
+in one place: EmulationStation's own keys in `batocera.conf` / `hippos.conf`
+(for example `xbox360["Halo.iso"].xenia_vsync=False`, or `xbox360.xenia_vsync` for
+**Settings for all games**). Change one in Xenia Manager or in EmulationStation and
+the other shows the same value, and the system's launcher applies it. These rows
+are marked `*` in Xenia Manager.
+
+* EmulationStation reads its settings file when it starts, so its menu shows a
+  change made in Xenia Manager after the next EmulationStation restart. The game
+  uses the new value straight away.
+* Xenia Manager writes the key for every Xenia build that has the option (e.g.
+  `xenia_vsync` for Canary and `xenia_edge_vsync` for Edge on Batocera), so switching
+  a game's build keeps the setting.
+* For a build without that EmulationStation option, Xenia Manager keeps the value
+  itself and applies it when that build starts.
+* Netplay follows the build its launcher is based on: Edge's options on Batocera,
+  Canary's on HippOS.
+* Settings saved by Xenia Manager before 1.4.0 are moved into EmulationStation's
+  keys automatically; a value EmulationStation already had is kept.
+* Not shared: Xenia Manager's per-patch choices (EmulationStation's **GAME
+  PATCHES** is a single on/off switch) and the arcade unlock for all arcade games.
+
+| Setting | Canary / Xenia | Edge (Batocera) | HippOS |
+|---|---|---|---|
+| Graphics API | `xenia_api` | (Vulkan only) | `xenia_api` |
+| Internal display resolution | `xenia_resolution` | `xenia_edge_resolution` | `xenia_resolution` |
+| VSync | `xenia_vsync` | `xenia_edge_vsync` | `xenia_vsync` (also Edge) |
+| Frame rate limit | `xenia_vsync_fps` | `xenia_edge_vsync_fps` | `xenia_vsync_fps` (also Edge) |
+| Xbox Live Arcade license | `xenia_license` | `xenia_edge_license` | `xenia_license` |
+| Resolution scale | – | `xenia_edge_resolution_scale` | – |
+| Render target path | `xenia_target_path` | – | `xenia_target_path` |
+| Clear memory page state | `xenia_page_state` | – | `xenia_page_state` |
+| Readback resolve | `xenia_readback_resolve` (regular Xenia) | – | `xenia_readback_resolve` |
+| Scaling / sharpening | `xenia_postprocess_scaling_and_sharpening` | `xenia_edge_postprocess_scaling_and_sharpening` | `xenia_postprocess_scaling_and_sharpening` |
+| Anti-aliasing | `xenia_postprocess_antialiasing` | `xenia_edge_postprocess_antialiasing` | `xenia_postprocess_antialiasing` |
+| Mount cache | `xenia_cache` | – | `xenia_cache` |
+| Achievement pop-ups | `xenia_achievement` | `xenia_edge_achievement` | `xenia_achievement` |
+| Console language | `xenia_language` (regular Xenia) | `xenia_edge_language` | `xenia_language` |
+| Controller vibration | – | `xenia_edge_vibration` | – |
 
 ## Xbox Live Arcade: full game instead of trial
 
@@ -275,6 +314,7 @@ Pure Python 3.11+, with pygame for the UI. Run the tests from the repo root:
 python3 tests/test_core.py
 python3 tests/test_v12.py        # Netplay plugin (stand-in batocera-launch), GPD, online data
 python3 tests/test_hippos.py     # HippOS paths, hippos.conf, Netplay launcher (stand-in emulatorlauncher)
+python3 tests/test_essync.py     # settings shared with EmulationStation's Advanced options
 python3 tests/test_ui_smoke.py   # uses a stand-in pygame, no display needed
 ```
 
