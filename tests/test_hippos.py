@@ -22,7 +22,6 @@ from xenia_manager import netplay, profiles, tomlio  # noqa: E402
 from xenia_manager import platform as P  # noqa: E402
 
 P.detect_os.cache_clear()
-P._host_variants.cache_clear()
 ok = 0
 
 

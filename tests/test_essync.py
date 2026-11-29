@@ -29,7 +29,6 @@ def check(cond, msg=""):
 def use(os_name):
     os.environ["XM_PLATFORM"] = os_name
     P.detect_os.cache_clear()
-    P._host_variants.cache_clear()
 
 
 ROM = "Halo #1=Reach.iso"

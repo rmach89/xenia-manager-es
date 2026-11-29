@@ -330,22 +330,54 @@ class ContentScreen(Screen):
         self.kind = "title update" if ctype == xbox.TYPE_TU else "DLC"
         self.title = ("Title updates" if ctype == xbox.TYPE_TU else "DLC") + f" - {game.name}"
 
+    def _match(self, path: Path) -> Optional[bool]:
+        if self.ctype != xbox.TYPE_TU:
+            return None
+        if path not in self._matches:
+            self._matches[path] = content.matches_game(path, self.game.path)
+        return self._matches[path]
+
     def build(self) -> None:
         app, tid = self.app, self.game.title_id
+        if not hasattr(self, "_matches"):
+            self._matches: dict[Path, Optional[bool]] = {}
         items = content.list_items(tid, self.ctype)
+        if self.ctype == xbox.TYPE_TU:
+            # updates made for this exact game version first
+            items.sort(key=lambda it: {True: 0, None: 1, False: 2}[self._match(it.path)])
         waiting = [(p, i) for p, i in content.inbox(tid) if i.content_type == self.ctype]
-        self.subtitle = ("Only one title update can be on at a time." if self.ctype == xbox.TYPE_TU
+        self.subtitle = ("One update can be on at a time. Matches = made for your copy of the game."
+                         if self.ctype == xbox.TYPE_TU
                          else "Turn DLC packs on or off.") + "  X: remove"
         self.items = [Item("Installed", header=True)]
         for it in items:
+            m = self._match(it.path)
+            if self.ctype != xbox.TYPE_TU:
+                hint = it.path.name
+            elif m is True:
+                hint = f"Made for your copy of the game.  ({it.path.name})"
+            elif m is False:
+                hint = ("Made for a different version of the game (another region or disc revision); "
+                        f"Xenia will skip it.  ({it.path.name})")
+            else:
+                hint = f"Couldn't compare with your game file (e.g. Games on Demand or .zar).  ({it.path.name})"
             self.items.append(Item(
                 it.display_name, (lambda it=it: self._toggle(it)),
-                value=(lambda it=it: "On" if it.enabled else "Off"),
+                value=(lambda it=it, m=m: ("On" if it.enabled else "Off")
+                       + ("" if self.ctype != xbox.TYPE_TU else
+                          "  |  Matches" if m is True else "  |  Wrong version" if m is False else "  |  ?")),
                 options=(lambda it=it: app.confirm("Remove", f"Delete {it.display_name}?",
                                                    lambda: (content.remove(it), app.toast("Removed")))),
-                hint=it.path.name))
+                hint=hint))
         if not items:
             self.items.append(Item(f"No {self.kind} installed yet", enabled=False))
+        wrong = [it for it in items if self.ctype == xbox.TYPE_TU and self._match(it.path) is False]
+        if wrong:
+            self.items.append(Item(
+                f"Delete updates that don't match ({len(wrong)})",
+                lambda: self._delete_wrong(wrong),
+                hint="Removes title updates made for a different version of your game. "
+                     "Ones that match, or can't be checked, are kept."))
         self.items += [
             Item("Add", header=True),
             Item("From drop folder", lambda: self._from_inbox(waiting), value=lambda: str(len(waiting)),
@@ -354,7 +386,26 @@ class ContentScreen(Screen):
                  hint="Pick a package from your drive or a USB stick."),
         ]
 
+    def _delete_wrong(self, wrong: list) -> None:
+        names = "\n".join(f"- {it.display_name}" for it in wrong[:8]) + ("\n..." if len(wrong) > 8 else "")
+
+        def go() -> None:
+            for it in wrong:
+                content.remove(it)
+                self._matches.pop(it.path, None)
+            self.app.toast(f"Deleted {len(wrong)} update{'s' if len(wrong) != 1 else ''}")
+        self.app.confirm("Delete updates that don't match",
+                         f"These were made for a different version of {self.game.name} "
+                         f"and will be deleted:\n{names}", go, "Delete")
+
     def _toggle(self, it: content.ContentItem) -> None:
+        if not it.enabled and self._match(it.path) is False:
+            self.app.confirm("Different game version",
+                             f"{it.display_name} was made for a different version of this game "
+                             "(another region or disc revision). Xenia will skip it unless "
+                             "'allow incompatible title update' is on. Turn it on anyway?",
+                             lambda: content.set_enabled(it, True), "Turn on")
+            return
         content.set_enabled(it, not it.enabled)
 
     def _from_inbox(self, waiting) -> None:
@@ -375,17 +426,26 @@ class ContentScreen(Screen):
         install_many(self.app, [path], move=False)
 
 
+def _game_for(app: App, title_id: str) -> Optional[library.Game]:
+    return next((g for g in _games(app) if g.title_id == title_id), None)
+
+
 def install_many(app: App, paths: list[Path], move: bool) -> None:
     def work(report):
         done = []
         for n, p in enumerate(paths):
             report(n / len(paths), f"Installing {p.name}")
+            info = xbox.read_stfs(p)
+            game = _game_for(app, info.title_id) if info else None
             done.append(content.install(
-                p, move=move, progress=lambda d, t, n=n: report((n + d / max(1, t)) / len(paths), f"Copying {p.name}")))
+                p, move=move, progress=lambda d, t, n=n: report((n + d / max(1, t)) / len(paths), f"Copying {p.name}"),
+                game_path=game.path if game else None))
         return done
 
     def finished(items):
-        names = "\n".join(f"- {i.display_name}" for i in items[:8])
+        names = "\n".join(f"- {i.display_name}" + ("" if i.enabled else "  (installed switched off: "
+                                                     "made for a different version of your game)")
+                          for i in items[:8])
         app.message("Installed", names + ("\n..." if len(items) > 8 else ""))
     app.task("Installing content", work, finished)
 
@@ -405,9 +465,15 @@ class InboxScreen(Screen):
             self.items.append(Item("Packages", header=True))
         for p, info in waiting:
             kind = "Update" if info.content_type == xbox.TYPE_TU else "DLC"
+            note = ""
+            if info.content_type == xbox.TYPE_TU:
+                game = _game_for(app, info.title_id)
+                m = content.matches_game(p, game.path) if game else None
+                note = "  |  matches" if m is True else "  |  wrong version" if m is False else ""
             self.items.append(Item(
                 info.display_name or p.name, (lambda p=p: install_many(app, [p], move=True)),
-                value=(lambda k=kind, t=info.title_id: f"{k}  |  {_game_name(app, t)}"), hint=str(p)))
+                value=(lambda k=kind, t=info.title_id, note=note: f"{k}  |  {_game_name(app, t)}{note}"),
+                hint=str(p)))
         if not waiting:
             self.items.append(Item("Nothing waiting", enabled=False,
                                    hint=f"Copy DLC or title update files into {P.INBOX_DIR}"))
@@ -750,6 +816,9 @@ class StatusScreen(Screen):
         self.items += [
             Item("Folders", header=True),
             Item("Saves / content", value=lambda: str(P.content_root()), hint="Where Xenia keeps saves, DLC and updates."),
+            *[Item("Also used", value=(lambda r=r: str(r)),
+                   hint="Another build keeps its own content here; gamer profiles in it are listed too.")
+              for r in P.content_roots()[1:]],
             Item("Drop folder", value=lambda: str(P.INBOX_DIR)),
             Item("Profiles", value=lambda: str(P.PROFILES_DIR)),
             Item("Backups", value=lambda: str(P.BACKUP_DIR)),

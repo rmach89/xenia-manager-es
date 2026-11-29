@@ -221,3 +221,235 @@ def detect(path: Path) -> tuple[Optional[str], str]:
 
 def detect_title_id(path: Path) -> Optional[str]:
     return detect(path)[0]
+
+
+# ---- STFS package file system (reading files inside DLC / TU / XBLA packages) ----
+# Block layout as implemented by Xenia (vfs/devices/xcontent_devices/
+# stfs_container_device.cc), documented by the Free60 project.
+
+_BLOCK = 0x1000
+_PER_LEVEL = (170, 28900, 4913000)
+_END = 0xFFFFFF
+
+
+class Stfs:
+    """Read-only access to the files inside a CON/LIVE/PIRS package."""
+
+    def __init__(self, path: Path):
+        self.f = open(path, "rb")
+        head = self.f.read(0x3A0)
+        if head[:4] not in STFS_MAGICS:
+            self.f.close()
+            raise ValueError("not an STFS package")
+        header_size = struct.unpack_from(">I", head, 0x340)[0]
+        self.base = (header_size + 0xFFF) & ~0xFFF
+        vd = head[0x379:0x379 + 0x24]
+        if vd[0] != 0x24:
+            self.f.close()
+            raise ValueError("not an STFS volume (SVOD / Games on Demand)")
+        flags = vd[2]
+        self.read_only = bool(flags & 1)
+        self.root_active = bool(flags & 2)
+        self.table_blocks = struct.unpack_from("<H", vd, 3)[0]
+        self.table_start = int.from_bytes(vd[5:8], "little")
+        self.total_blocks = struct.unpack_from(">I", vd, 0x1C)[0]
+        self.per_table = 1 if self.read_only else 2
+        self.step = (_PER_LEVEL[0] + self.per_table,
+                     _PER_LEVEL[1] + (_PER_LEVEL[0] + 1) * self.per_table)
+        self._tables: dict[int, bytes] = {}
+
+    def close(self) -> None:
+        self.f.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _read(self, offset: int, size: int) -> bytes:
+        self.f.seek(self.base + offset)
+        return self.f.read(size)
+
+    def block_offset(self, index: int) -> int:
+        block = index
+        for base in _PER_LEVEL:
+            block += ((index + base) // base) * self.per_table
+            if index < base:
+                break
+        return block << 12
+
+    def _hash_block_number(self, index: int, level: int) -> int:
+        if level == 2:
+            return self.step[1]
+        if index < _PER_LEVEL[level]:
+            return 0 if level == 0 else self.step[level - 1]
+        block = (index // _PER_LEVEL[level]) * self.step[level]
+        if level == 0:
+            block += ((index // _PER_LEVEL[1]) + 1) * self.per_table
+            if index < _PER_LEVEL[1]:
+                return block
+        return block + self.per_table
+
+    def _table(self, offset: int) -> bytes:
+        if offset not in self._tables:
+            self._tables[offset] = self._read(offset, _BLOCK)
+        return self._tables[offset]
+
+    def next_block(self, index: int) -> int:
+        """Level-0 hash entry 'next block' for a block, following the active
+        (primary/secondary) tables like Xenia."""
+        secondary = _BLOCK if (self.root_active and not self.read_only) else 0
+        levels = 0
+        if not self.read_only:
+            for lv, n in enumerate(_PER_LEVEL):
+                if self.total_blocks < n:
+                    levels = lv
+                    break
+        for level in range(levels, 0, -1):
+            off = (self._hash_block_number(index, level) << 12) + secondary
+            rec = (index // _PER_LEVEL[level - 1]) % _PER_LEVEL[0]
+            info = struct.unpack_from(">I", self._table(off), rec * 0x18 + 0x14)[0]
+            secondary = _BLOCK if info & 0x40000000 else 0
+        off = (self._hash_block_number(index, 0) << 12) + (secondary if not self.read_only else 0)
+        info = struct.unpack_from(">I", self._table(off), (index % _PER_LEVEL[0]) * 0x18 + 0x14)[0]
+        return info & 0xFFFFFF
+
+    def entries(self) -> list[dict]:
+        out: list[dict] = []
+        block = self.table_start
+        for _ in range(max(1, self.table_blocks)):
+            data = self._read(self.block_offset(block), _BLOCK)
+            for i in range(_BLOCK // 0x40):
+                e = data[i * 0x40:(i + 1) * 0x40]
+                if not e or e[0] == 0:
+                    return out
+                flags = e[0x28]
+                out.append({
+                    "name": e[:flags & 0x3F].decode("latin-1", errors="replace"),
+                    "dir": bool(flags & 0x80),
+                    "contiguous": bool(flags & 0x40),
+                    "start": int.from_bytes(e[0x2F:0x32], "little"),
+                    "blocks": int.from_bytes(e[0x29:0x2C], "little"),
+                    "size": struct.unpack_from(">I", e, 0x34)[0],
+                    "parent": struct.unpack_from(">H", e, 0x32)[0],
+                })
+            block = self.next_block(block)
+            if block == _END:
+                break
+        return out
+
+    def read_file(self, name: str, max_bytes: int = 0x40000) -> Optional[bytes]:
+        """First `max_bytes` of a file in the package root (case-insensitive)."""
+        entry = next((e for e in self.entries()
+                      if not e["dir"] and e["parent"] == 0xFFFF and e["name"].lower() == name.lower()), None)
+        if entry is None:
+            return None
+        want = min(entry["size"], max_bytes)
+        buf = bytearray()
+        block = entry["start"]
+        for n in range(entry["blocks"]):
+            if len(buf) >= want or block == _END:
+                break
+            buf += self._read(self.block_offset(block), _BLOCK)
+            block = block + 1 if entry["contiguous"] else self.next_block(block)
+        return bytes(buf[:want])
+
+
+# ---- matching title updates to the installed game -------------------------------------
+# Xenia applies a title update only when the SHA-1 of the game's XEX RSA
+# signature equals the "source digest" in the update's delta patch
+# descriptor (kernel_state.cc IsPatchSignatureProper); otherwise it shows
+# "Title Update signature doesn't match. Skipping its application!".
+
+_XEX_DELTA_PATCH = 0x000005FF
+
+
+def _xex_opt_header(head: bytes, key: int) -> Optional[int]:
+    if len(head) < 0x18 or head[:4] != b"XEX2":
+        return None
+    for i in range(min(struct.unpack_from(">I", head, 0x14)[0], 64)):
+        k, v = struct.unpack_from(">II", head, 0x18 + i * 8)
+        if k == key:
+            return v
+    return None
+
+
+def xex_signature_digest(head: bytes) -> Optional[str]:
+    """SHA-1 (hex) of a base XEX's RSA signature, from its header bytes."""
+    import hashlib
+    if len(head) < 0x18 or head[:4] != b"XEX2":
+        return None
+    sec = struct.unpack_from(">I", head, 0x10)[0]
+    if sec + 8 + 0x100 > len(head):
+        return None
+    return hashlib.sha1(head[sec + 8:sec + 8 + 0x100]).hexdigest()
+
+
+def xexp_source_digest(head: bytes) -> Optional[str]:
+    """The base-game signature digest a title update's default.xexp targets."""
+    off = _xex_opt_header(head, _XEX_DELTA_PATCH)
+    if off is None or off + 0x20 > len(head):
+        return None
+    return head[off + 0x0C:off + 0x20].hex()
+
+
+def _game_xex_header(path: Path) -> Optional[bytes]:
+    """Header bytes of the game's default.xex (disc image, folder, .xex or
+    arcade package). None for formats we can't read (Games on Demand, .zar)."""
+    p = path
+    if p.suffix.lower() == ".xbox360":
+        p = resolve_playlist(p)
+    if p.is_dir() and (p / "default.xex").is_file():
+        p = p / "default.xex"
+    try:
+        if p.suffix.lower() == ".xex":
+            with open(p, "rb") as fh:
+                head = fh.read(0x10000)
+                if head[:4] == b"XEX2":
+                    size = struct.unpack_from(">I", head, 0x8)[0]
+                    if size > len(head):
+                        fh.seek(0)
+                        head = fh.read(min(size, 0x400000))
+                return head
+        if p.suffix.lower() == ".iso":
+            with open(p, "rb") as fh:
+                for base in ISO_PARTITIONS:
+                    vd = _read_at(fh, base + 32 * SECTOR, 32)
+                    if vd[:20] != XDVDFS_MAGIC:
+                        continue
+                    root_sector, root_size = struct.unpack_from("<II", vd, 20)
+                    table = _read_at(fh, base + root_sector * SECTOR, root_size)
+                    for name, sector, size, _a in _xdvdfs_entries(table):
+                        if name.lower() == "default.xex":
+                            head = _read_at(fh, base + sector * SECTOR, min(size, 0x10000))
+                            hsize = struct.unpack_from(">I", head, 0x8)[0] if head[:4] == b"XEX2" else 0
+                            if hsize > len(head):
+                                head = _read_at(fh, base + sector * SECTOR, min(size, hsize, 0x400000))
+                            return head
+            return None
+        if p.is_file():
+            with Stfs(p) as pkg:
+                return pkg.read_file("default.xex", 0x400000)
+    except (OSError, ValueError, struct.error):
+        return None
+    return None
+
+
+def game_signature_digest(path: Path) -> Optional[str]:
+    head = _game_xex_header(path)
+    return xex_signature_digest(head) if head else None
+
+
+def title_update_target(package: Path) -> Optional[str]:
+    """Signature digest of the game version a title update package is for."""
+    try:
+        with Stfs(package) as pkg:
+            names = [e["name"] for e in pkg.entries() if not e["dir"]]
+            xexp = next((n for n in names if n.lower() == "default.xexp"), None) \
+                or next((n for n in names if n.lower().endswith(".xexp")), None)
+            if not xexp:
+                return None
+            return xexp_source_digest(pkg.read_file(xexp, 0x40000) or b"")
+    except (OSError, ValueError, struct.error):
+        return None

@@ -99,28 +99,38 @@ def _copy(src: Path, dest: Path, progress: Optional[Callable[[int, int], None]] 
     os.replace(tmp, dest)
 
 
-def install(package: Path, move: bool = False, progress=None) -> ContentItem:
+def install(package: Path, move: bool = False, progress=None,
+            game_path: Optional[str | Path] = None) -> ContentItem:
     """Install a DLC or title update package. Returns the installed item.
 
     Installing a title update switches off any other active update for that
-    game, because Xenia should only see one at a time.
+    game, because Xenia should only see one at a time - unless `game_path` is
+    given, the new update doesn't match that game and an installed one does:
+    then the new one is installed switched off.
     """
     info = xbox.read_stfs(package)
     if info is None:
         raise ValueError(f"{package.name} is not an Xbox 360 content package (CON/LIVE/PIRS).")
     if info.content_type not in (xbox.TYPE_DLC, xbox.TYPE_TU):
         raise ValueError(f"{package.name} is a {info.type_label}, not DLC or a title update.")
+    enable = True
     if info.content_type == xbox.TYPE_TU:
-        for other in list_items(info.title_id, xbox.TYPE_TU):
-            if other.enabled:
-                set_enabled(other, False)
-    dest = _unique(_active_dir(info.title_id, info.content_type) / package.name)
+        existing = list_items(info.title_id, xbox.TYPE_TU)
+        if game_path is not None and matches_game(package, game_path) is False \
+                and any(matches_game(o.path, game_path) for o in existing):
+            enable = False
+        else:
+            for other in existing:
+                if other.enabled:
+                    set_enabled(other, False)
+    base = _active_dir if enable else _disabled_dir
+    dest = _unique(base(info.title_id, info.content_type) / package.name)
     if move:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(package), str(dest))
     else:
         _copy(package, dest, progress)
-    return ContentItem(info.title_id, info.content_type, dest, True, info.display_name or dest.name, info.version)
+    return ContentItem(info.title_id, info.content_type, dest, enable, info.display_name or dest.name, info.version)
 
 
 def set_enabled(item: ContentItem, enabled: bool) -> ContentItem:
@@ -158,3 +168,45 @@ def inbox(title_id: Optional[str] = None, folder: Path = P.INBOX_DIR) -> list[tu
                 if title_id is None or info.title_id == title_id.upper():
                     found.append((p, info))
     return found
+
+
+# ---- does a title update match the installed game? --------------------------------
+
+_digest_cache: dict[tuple[str, int, int], Optional[str]] = {}
+
+
+def game_digest(game_path: str | Path) -> Optional[str]:
+    """Signature digest of the installed game (cached per file version)."""
+    p = Path(game_path)
+    try:
+        st = p.stat()
+        key = (str(p), st.st_size, int(st.st_mtime))
+    except OSError:
+        return None
+    if key not in _digest_cache:
+        _digest_cache[key] = xbox.game_signature_digest(p)
+    return _digest_cache[key]
+
+
+def update_target(path: Path) -> Optional[str]:
+    """Which game version (signature digest) a title update is for."""
+    if path.is_dir():                     # extracted update
+        xexp = next((f for f in path.iterdir() if f.suffix.lower() == ".xexp"), None)
+        if xexp is None:
+            return None
+        try:
+            return xbox.xexp_source_digest(xexp.read_bytes()[:0x40000])
+        except OSError:
+            return None
+    return xbox.title_update_target(path)
+
+
+def matches_game(update: Path, game_path: str | Path) -> Optional[bool]:
+    """True/False when both sides could be read; None when we can't tell
+    (e.g. Games on Demand or .zar games, damaged packages)."""
+    want = update_target(update)
+    have = game_digest(game_path)
+    if want is None or have is None:
+        return None
+    return want == have
+

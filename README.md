@@ -97,6 +97,7 @@ On HippOS the service also runs the launch watcher. Keep it enabled
 |---|---|---|
 | Program files | `/usr/xenia-canary`, `/usr/xenia`, `/usr/bin/xenia-edge` | `/userdata/emulators/xenia-canary/emulator`, `/userdata/emulators/xenia-edge` |
 | Canary config | `/userdata/system/wine-bottles/xbox360/xenia-canary/` | `/userdata/emulators/xenia-canary/current/` |
+| Edge config | `/userdata/system/configs/Xenia/` | `/userdata/system/configs/xenia-edge/` (also found in `~/.local/share/Xenia` or next to the program, if Edge was started some other way) |
 | Saves / DLC / updates | `/userdata/saves/xbox360` | `/userdata/saves/xbox360` |
 
 (HippOS bind-mounts `/userdata/emulators` at `/opt/emulators`; its old regular
@@ -244,7 +245,8 @@ made in EmulationStation shows up here too. On HippOS the system default is Xeni
 * **Gamer profiles:** gamerscore and per-game achievements for each Xenia profile,
   plus backup (profile only, or profile with all its saves), export to USB and
   import. Profiles are shown by ID; reading gamertags would need a console key
-  this project doesn't ship.
+  this project doesn't ship. Profiles are looked for in every content folder a
+  Xenia build uses, so one made in Edge shows up even if Edge keeps its own.
 * **Optimized settings:** a game's **Game settings → Apply community optimized
   settings** adds the recommended settings for that game to its profile.
 
@@ -255,6 +257,13 @@ Copy the packages (the CON/LIVE/PIRS files) to **`/userdata/xbox360-content`**
 folder**. You can also browse to a file, e.g. on a USB stick. Packages are placed
 in Xenia's content folder (`/userdata/saves/xbox360/0000000000000000/<TitleID>/…`);
 switched-off items move to `/userdata/system/configs/xenia-manager/disabled-content`.
+
+Title updates are marked **Matches** when they were made for your copy of the
+game (same region and disc revision) and **Wrong version** when they weren't;
+Xenia skips a wrong one. Matching ones are listed first, a wrong one is never
+switched on over a matching one, and **Delete updates that don't match**
+removes the wrong ones in one go. Updates that can't be checked (Games on
+Demand, `.zar`) show **?** and are left alone.
 
 ## Files
 

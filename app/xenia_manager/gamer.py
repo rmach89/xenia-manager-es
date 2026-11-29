@@ -59,6 +59,10 @@ class Profile:
     path: Path            # .../<XUID>/FFFE07D1/00010000/<XUID>
 
     @property
+    def content_root(self) -> Path:
+        return self.path.parents[3]
+
+    @property
     def root(self) -> Path:
         """content_root/<XUID>: profile plus that profile's saves."""
         return self.path.parents[2]
@@ -154,17 +158,24 @@ def read_titles(gpd: Path) -> list[TitleStats]:
 
 
 def profiles(root: Optional[Path] = None) -> list[Profile]:
-    root = root or P.content_root()
-    out = []
-    if not root.is_dir():
-        return out
-    for xuid_dir in sorted(root.iterdir()):
-        base = xuid_dir / DASH / PROFILE_TYPE
-        if not base.is_dir():
+    """Gamer profiles in one content folder, or in every folder any Xenia
+    build uses (a profile made in one build shows up once)."""
+    out: list[Profile] = []
+    seen: set[str] = set()
+    for r in ([root] if root else P.content_roots()):
+        if not r.is_dir():
             continue
-        for prof in sorted(base.iterdir()):
-            if prof.is_dir() and ((prof / f"{DASH}.gpd").exists() or (prof / "Account").exists()):
-                out.append(Profile(prof.name.upper(), prof))
+        for xuid_dir in sorted(r.iterdir()):
+            base = xuid_dir / DASH / PROFILE_TYPE
+            if not base.is_dir():
+                continue
+            for prof in sorted(base.iterdir()):
+                xuid = prof.name.upper()
+                if xuid in seen or not prof.is_dir():
+                    continue
+                if (prof / f"{DASH}.gpd").exists() or (prof / "Account").exists():
+                    seen.add(xuid)
+                    out.append(Profile(xuid, prof))
     return out
 
 
@@ -177,7 +188,7 @@ def achievements_for(title_id: str) -> list[tuple[Profile, list[Achievement]]]:
 def backup_profile(profile: Profile, include_saves: bool = True, dest_dir: Optional[Path] = None) -> Path:
     """Zip a profile (and, by default, all of its saves) with paths relative
     to the content root, so it can be restored on any Xenia install."""
-    root = P.content_root()
+    root = profile.content_root
     dest_dir = dest_dir or (P.BACKUP_DIR / "profiles")
     dest_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")

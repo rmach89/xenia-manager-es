@@ -124,19 +124,54 @@ def variants() -> tuple[Variant, ...]:
     return _host_variants() + (_netplay_variant(),)
 
 
-@lru_cache(maxsize=1)
+def _first_file(candidates: list[Path]) -> Path:
+    """The first candidate that exists as a file, else the first candidate."""
+    for c in candidates:
+        if c.is_file():
+            return c
+    return candidates[0]
+
+
+def _hippos_edge_toml() -> Path:
+    """Where Xenia Edge keeps its config on this HippOS install.
+
+    Edge reads <storage_root>/xenia-edge.config.toml. HippOS's launcher
+    passes --storage_root=/userdata/system/configs/xenia-edge, but a build
+    started some other way (desktop, portable.txt next to the program, or no
+    storage root at all, which means ~/.local/share/Xenia) keeps it
+    elsewhere, so look in each of those places.
+    """
+    name = "xenia-edge.config.toml"
+    edge = HIPPOS_EMULATORS / "xenia-edge"
+    return _first_file([
+        HOME / "configs" / "xenia-edge" / name,
+        edge / "current" / name,
+        edge / "bin" / name,
+        edge / name,
+        HOME / ".local" / "share" / "Xenia" / name,
+        HOME / "configs" / "Xenia" / name,
+    ])
+
+
+def _hippos_edge_marker() -> Path:
+    edge = HIPPOS_EMULATORS / "xenia-edge"
+    return _first_file([edge / "bin" / "xenia-edge", edge / "xenia-edge",
+                        edge / "emulator" / "bin" / "xenia-edge",
+                        Path("/usr/bin/xenia-edge"), edge])
+
+
 def _host_variants() -> tuple[Variant, ...]:
     if detect_os() == "hippos":
         # HippOS keeps emulators in /userdata/emulators (bind-mounted at /opt/emulators):
         #   <name>/emulator  the program files      <name>/current  runtime + config
         # Its old regular "xenia" build now launches Xenia Canary.
         emu = HIPPOS_EMULATORS
-        edge_dir = HOME / "configs" / "xenia-edge"
+        edge_toml = _hippos_edge_toml()
         return (
             Variant("xenia-canary", "Xenia Canary", emu / "xenia-canary/current/xenia-canary.config.toml",
                     emu / "xenia-canary/current/patches", emu / "xenia-canary/emulator"),
-            Variant("xenia-edge", "Xenia Edge", edge_dir / "xenia-edge.config.toml",
-                    edge_dir / "patches", emu / "xenia-edge"),
+            Variant("xenia-edge", "Xenia Edge", edge_toml,
+                    edge_toml.parent / "patches", _hippos_edge_marker()),
         )
     bottle = HOME / "wine-bottles" / "xbox360"
     edge_dir = HOME / "configs" / "Xenia"
@@ -164,18 +199,45 @@ def shipped_patch_dirs() -> list[Path]:
     return [Path("/usr/xenia-canary/patches")]
 
 
+def _toml_content_root(toml: Path, explicit_only: bool = False) -> Optional[Path]:
+    """The content folder a build uses, read from its config file.
+
+    Like Xenia: a relative content_root is relative to the storage root (the
+    config file's folder), and no content_root means <storage_root>/content.
+    """
+    from . import tomlio
+    try:
+        root = tomlio.load(toml).get("Storage", {}).get("content_root")
+    except Exception:
+        return None
+    if not root:
+        return None if explicit_only else toml.parent / "content"
+    root = Path(str(root))
+    return root if root.is_absolute() else toml.parent / root
+
+
 def content_root() -> Path:
     """Where Xenia keeps saves, DLC and title updates (Storage.content_root)."""
-    from . import tomlio
     for v in variants():
         if v.toml.is_file():
-            try:
-                root = tomlio.load(v.toml).get("Storage", {}).get("content_root")
-            except Exception:
-                root = None
+            root = _toml_content_root(v.toml, explicit_only=True)
             if root:
-                return Path(root)
+                return root
     return DEFAULT_CONTENT_ROOT
+
+
+def content_roots() -> list[Path]:
+    """Every content folder in use by any build, main one first.
+
+    Builds normally share one, but a build started outside the front end can
+    keep its own; gamer profiles are looked for in all of them.
+    """
+    out: list[Path] = []
+    for root in [content_root()] + [_toml_content_root(v.toml) for v in variants() if v.toml.is_file()] \
+            + [DEFAULT_CONTENT_ROOT]:
+        if root and root not in out and (root.is_dir() or not out):
+            out.append(root)
+    return out
 
 
 def ensure_data_dirs() -> None:
