@@ -171,7 +171,10 @@ def _user_xenia_dirs() -> list[Path]:
         v = os.environ.get(var)
         if v:
             dirs.append(Path(v) / "Xenia")
-    dirs += [HOME / "Xenia", HOME / ".local" / "share" / "Xenia"]
+    # HippOS sets XDG_DATA_HOME=/userdata/.local/share for its desktop, but
+    # this app may run without it (service, front end), so name it outright
+    dirs += [USERDATA / ".local" / "share" / "Xenia", USERDATA / "Xenia",
+             HOME / "Xenia", HOME / ".local" / "share" / "Xenia"]
     for base in (Path("/home"),):
         try:
             dirs += [d / "Xenia" for d in base.iterdir() if d.is_dir()]

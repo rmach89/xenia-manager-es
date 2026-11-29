@@ -282,8 +282,15 @@ def watch_forever() -> None:
     setup_logging("watch")
     recover_stale()
     log.info("watcher started (%s)", P.os_label())
+    from .sharedcontent import unify_quietly
     seen: set[int] = set()
+    next_share = 0.0
     while True:
+        # keep every Xenia build pointed at the shared content folder, even
+        # ones started on their own (file manager, desktop) without this app
+        if time.time() >= next_share:
+            unify_quietly()
+            next_share = time.time() + 15
         try:
             current = find_launches()
         except Exception as e:

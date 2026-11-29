@@ -45,6 +45,8 @@ def _builds() -> dict[str, tuple[str, tuple[str, ...], Optional[Path]]]:
                           P.netplay_paths().program if P.netplay_paths().program.is_dir() else None),
     }
 
+_last_busy = ""
+
 EDGE_PROCESSES = ("xenia-edge.bin", "xenia-edge", "xenia_edge")
 
 
@@ -103,7 +105,8 @@ def edge_root() -> Optional[tuple[Path, Path]]:
 def running(build: str) -> bool:
     for name in _builds()[build][1]:
         try:
-            if subprocess.run(["pgrep", "-x", name], capture_output=True, timeout=5).returncode == 0:
+            # Linux keeps only the first 15 characters of a process name
+            if subprocess.run(["pgrep", "-x", name[:15]], capture_output=True, timeout=5).returncode == 0:
                 return True
         except (OSError, subprocess.SubprocessError):
             return False
@@ -169,9 +172,12 @@ def unify() -> Optional[dict]:
     if not todo:
         return None
     busy = sorted({b for b, _, _ in todo if running_check(b)})
+    global _last_busy
     if busy:
         labels = ", ".join(P.variant(b).label for b in busy)
-        log.info("%s running; its content folder will be moved once it's closed", labels)
+        if labels != _last_busy:                          # the watcher checks often: say it once
+            log.info("%s running; its content folder will be moved once it's closed", labels)
+        _last_busy = labels
         todo = [t for t in todo if t[0] not in busy]
     counts = {"moved": 0, "same": 0, "kept_aside": 0}
     conflicts = P.BACKUP_DIR / f"edge-content-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -201,7 +207,8 @@ def unify() -> Optional[dict]:
               "kept_aside_in": str(conflicts) if counts["kept_aside"] else ""}
     if busy:
         result["skipped"] = ", ".join(P.variant(b).label for b in busy) + " running"
-    log.info("content folders shared: %s", result)
+    if configs:
+        log.info("content folders shared: %s", result)
     return result
 
 

@@ -270,7 +270,7 @@ same updates, DLC, saves and gamer profiles however they're started. It also
 writes that setting ahead for builds not yet started on their own. Nothing is
 overwritten: a file that exists in both places with different contents keeps
 the shared copy, and the other goes to `backups/edge-content-<date>`. A build
-that is running is left until it's closed.
+that is running is left until it's closed. The background service checks this every 15 seconds, so it works without opening the app.
 
 Title updates are marked **Matches** when they were made for your copy of the
 game (same region and disc revision) and **Wrong version** when they weren't;

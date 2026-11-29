@@ -125,6 +125,35 @@ r = SC.unify()
 check((other / "xenia-canary-netplay.config.toml").is_file(), r)
 check(tomlio.load(other / "xenia-canary-netplay.config.toml")["Storage"]["content_root"] == str(shared))
 
+# exactly what the user's logs showed: Netplay started from the desktop used
+# /userdata/.local/share/Xenia with content_root = "", and this app runs
+# without XDG_DATA_HOME, with HOME somewhere else
+os.environ["HOME"] = str(P.USERDATA / "elsewhere")
+(np_prog / "xenia.log").unlink()
+real = P.USERDATA / ".local" / "share" / "Xenia"
+write(real / "xenia-canary-netplay.config.toml", '[Storage]\ncache_root = ""\ncontent_root = ""\nstorage_root = ""\n')
+write(real / "content" / "E0300000ABCDEF04" / "FFFE07D1" / "00010000" / "E0300000ABCDEF04" / "Account",
+      gamer.encrypt_account(gamer.new_account_info("Desk")))
+r = SC.unify()
+check(tomlio.load(real / "xenia-canary-netplay.config.toml")["Storage"]["content_root"] == str(shared), r)
+check(tomlio.load(real / "xenia-canary-netplay.config.toml")["Storage"]["storage_root"] == "")
+check("Desk" in [p.gamertag for p in gamer.profiles(shared)])
+# the same folder also gets Edge and Canary set up ahead
+check(tomlio.load(real / "xenia-edge.config.toml")["Storage"]["content_root"] == str(shared))
+
+# the background service does this on its own, every 15 seconds
+from xenia_manager import hook  # noqa: E402
+check("unify_quietly()" in Path(hook.__file__).read_text())
+
+# a long process name is matched by its first 15 characters, as Linux stores it
+calls = []
+SC.subprocess.run = lambda cmd, **kw: (calls.append(cmd), type("R", (), {"returncode": 1})())[1]
+SC.running("xenia-netplay")
+check(calls and calls[0][-1] == "xenia_canary_ne", calls)
+import subprocess as _sp  # noqa: E402
+SC.subprocess.run = _sp.run
+os.environ["HOME"] = str(home)
+
 # Netplay: a launch first brings Edge's profiles over, then uses the shared folder
 from xenia_manager import netplay  # noqa: E402
 write(edge_toml, '[Storage]\n')
