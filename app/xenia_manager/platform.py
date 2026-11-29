@@ -32,8 +32,7 @@ EXPORT_DIR = USERDATA / "saves" / "xenia-manager" / "exports"
 INBOX_DIR = USERDATA / "xbox360-content"               # drop DLC / TUs here
 ROMS_DIR = USERDATA / "roms" / "xbox360"
 HIPPOS_EMULATORS = USERDATA / "emulators"              # HippOS only
-NETPLAY_DIR = HOME / "xenia-netplay"                   # Xenia Netplay (installed by us, runs under Wine)
-NETPLAY_TOML = NETPLAY_DIR / "xenia-canary-netplay.config.toml"
+LEGACY_NETPLAY_DIR = HOME / "xenia-netplay"            # HippOS Netplay location before 1.2.3
 DEFAULT_CONTENT_ROOT = USERDATA / "saves" / "xbox360"
 
 SHARED_XUID = "0000000000000000"
@@ -78,9 +77,47 @@ def os_label() -> str:
     return {"batocera": "Batocera", "hippos": "HippOS"}.get(detect_os(), "Unknown OS")
 
 
+@dataclass(frozen=True)
+class NetplayPaths:
+    """Where Xenia Netplay (installed by Xenia Manager) lives.
+
+    Batocera: everything in /userdata/system/xenia-netplay.
+    HippOS:   /userdata/emulators/xenia-netplay, laid out like HippOS's own
+              emulators: emulator/ holds the program, current/ the config,
+              patches and portable.txt (plus a link to the program).
+    """
+    root: Path       # removed on uninstall
+    program: Path    # unpacked release
+    home: Path       # config, patches, portable.txt (Xenia's storage root)
+
+    @property
+    def toml(self) -> Path:
+        return self.home / "xenia-canary-netplay.config.toml"
+
+    @property
+    def patches(self) -> Path:
+        return self.home / "patches"
+
+    @property
+    def marker(self) -> Path:
+        return self.root / ".xm-installed"
+
+    @property
+    def separate_home(self) -> bool:
+        return self.home != self.program
+
+
+def netplay_paths() -> NetplayPaths:
+    if detect_os() == "hippos":
+        root = HIPPOS_EMULATORS / "xenia-netplay"
+        return NetplayPaths(root, root / "emulator", root / "current")
+    root = HOME / "xenia-netplay"
+    return NetplayPaths(root, root, root)
+
+
 def _netplay_variant() -> Variant:
-    return Variant("xenia-netplay", "Xenia Netplay", NETPLAY_TOML, NETPLAY_DIR / "patches",
-                   NETPLAY_DIR / ".xm-installed")
+    n = netplay_paths()
+    return Variant("xenia-netplay", "Xenia Netplay", n.toml, n.patches, n.marker)
 
 
 def variants() -> tuple[Variant, ...]:

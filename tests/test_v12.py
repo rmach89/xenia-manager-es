@@ -134,8 +134,8 @@ check(not netplay.installed())
 check(netplay.install() == "v6.0.0" and netplay.installed())
 check(netplay.exe_path().name == "xenia_canary_netplay.exe")
 check(("Xenia Netplay", "xenia-netplay") in profiles.emulator_choices())
-(P.NETPLAY_DIR / "patches" / "keep.patch.toml").write_text("x")
-check(netplay.install() == "v6.0.0" and (P.NETPLAY_DIR / "patches" / "keep.patch.toml").exists())
+(P.netplay_paths().patches / "keep.patch.toml").write_text("x")
+check(netplay.install() == "v6.0.0" and (P.netplay_paths().patches / "keep.patch.toml").exists())
 
 # ---- Netplay config + Batocera plugin --------------------------------------------
 P.ROMS_DIR.mkdir(parents=True, exist_ok=True)
@@ -155,15 +155,15 @@ sys.path.insert(0, str(HERE.parent / "integration" / "batocera"))
 import xenia_manager_netplay as plugin  # noqa: E402
 cmd = asyncio.run(plugin.XeniaNetplay(rom).configure())
 check(cmd.args[1] == str(netplay.exe_path()) and cmd.args[2] == "--config", cmd.args)
-check(cmd.args[3] == "z:" + str(P.NETPLAY_TOML) and cmd.args[4] == f"z:{rom}", cmd.args)
+check(cmd.args[3] == "z:" + str(P.netplay_paths().toml) and cmd.args[4] == f"z:{rom}", cmd.args)
 check(cmd.env.get("WINEPREFIX"), cmd.env)
-cfg = tomlio.load(P.NETPLAY_TOML)
+cfg = tomlio.load(P.netplay_paths().toml)
 check(cfg["GPU"]["vsync"] is False and cfg["GPU"]["gpu"] == "vulkan", cfg)
-check(cfg["Storage"]["storage_root"] == str(P.NETPLAY_DIR) and cfg["Display"]["fullscreen"] is True)
+check(cfg["Storage"]["storage_root"] == str(P.netplay_paths().home) and cfg["Display"]["fullscreen"] is True)
 # next game without a profile: previous game's override must not leak
 tomlio.save(bottle_cfg, {"GPU": {"gpu": "vulkan"}})
 asyncio.run(plugin.XeniaNetplay(other).configure())
-check(tomlio.load(P.NETPLAY_TOML)["GPU"].get("vsync") is not False, tomlio.load(P.NETPLAY_TOML))
+check(tomlio.load(P.netplay_paths().toml)["GPU"].get("vsync") is not False, tomlio.load(P.netplay_paths().toml))
 
 # direct launch command
 try:
@@ -180,7 +180,7 @@ profiles.set_batocera_emulator("Other.iso", "xenia-netplay")
 netplay.uninstall()
 txt = conf.read_text()
 check("xenia-netplay" not in txt and "other=1" in txt, txt)
-check(not P.NETPLAY_DIR.exists() and profiles.load("41560817").emulator is None)
+check(not P.netplay_paths().root.exists() and profiles.load("41560817").emulator is None)
 
 print(f"all {ok} v1.2 checks passed")
 shutil.rmtree(TMP)

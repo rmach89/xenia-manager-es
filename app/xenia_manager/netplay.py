@@ -1,16 +1,17 @@
 """Xenia Netplay (AdrianCassar/xenia-canary) support.
 
-Neither Batocera nor HippOS ships Netplay, so Xenia Manager installs it into
-/userdata/system/xenia-netplay. It is a Windows build and runs under the
-system's own Wine:
+Neither Batocera nor HippOS ships Netplay, so Xenia Manager installs it
+(see platform.netplay_paths for the folders). It is a Windows build and runs
+under the system's own Wine:
 
   * Batocera: as the emulator "xenia-netplay", through a small batocera-launch
     plugin (integration/batocera/xenia_manager_netplay.py) that reuses
     Batocera's Xenia Wine bottle, controller and hotkey setup.
   * HippOS: started from Xenia Manager (game page > Play with Xenia Netplay)
     through HippOS's own Xenia Canary launcher (same Wine setup as Canary).
-    It stays in /userdata/system, not /userdata/emulators, because HippOS's
-    updater prunes folders there that it doesn't manage.
+    It lives in /userdata/emulators/xenia-netplay like HippOS's emulators.
+    HippOS's updater only prunes folders there that end in ".new" or carry
+    its own ".hippos-sha256" stamp, so we never use either.
 
 Saves, DLC and title updates are shared with the other Xenia builds.
 """
@@ -37,15 +38,62 @@ NIGHTLY_URL = ("https://nightly.link/AdrianCassar/xenia-canary/workflows/Orchest
                "netplay_canary_experimental/xenia_canary_netplay_windows.zip")
 PATCHES_ZIP = "https://github.com/AdrianCassar/Xenia-WebServices/archive/refs/heads/main.zip"
 PATCH_DB = P.DATA_DIR / "patches-netplay"
-VERSION_FILE = P.NETPLAY_DIR / ".xm-installed"
-UNDO_FILE = P.NETPLAY_DIR / ".xm-last-profile.json"
-KEEP = {"patches", "portable.txt", P.NETPLAY_TOML.name, ".xm-last-profile.json", "cache", "content"}
+UNDO_NAME = ".xm-last-profile.json"
+# user files kept across updates (they live in the program folder on Batocera)
+KEEP = {"patches", "portable.txt", "xenia-canary-netplay.config.toml", UNDO_NAME, "cache", "content"}
+STAGING_SUFFIX = ".xm-staging"   # never ".new": HippOS's updater deletes those
 UA = {"User-Agent": "xenia-manager-es"}
 
 
+def _paths() -> P.NetplayPaths:
+    return P.netplay_paths()
+
+
+def _undo_file() -> Path:
+    return _paths().home / UNDO_NAME
+
+
+def _migrate_legacy() -> None:
+    """HippOS: move a pre-1.2.3 install from /userdata/system/xenia-netplay
+    into /userdata/emulators/xenia-netplay (emulator/ + current/)."""
+    n = _paths()
+    old = P.LEGACY_NETPLAY_DIR
+    if not n.separate_home or not (old / ".xm-installed").is_file() or n.marker.exists():
+        return
+    n.program.mkdir(parents=True, exist_ok=True)
+    n.home.mkdir(parents=True, exist_ok=True)
+    for e in list(old.iterdir()):
+        if e.name == ".xm-installed":
+            continue
+        dest = (n.home if e.name in KEEP else n.program) / e.name
+        if dest.exists():
+            shutil.rmtree(dest) if dest.is_dir() and not dest.is_symlink() else dest.unlink()
+        shutil.move(str(e), str(dest))
+    shutil.move(str(old / ".xm-installed"), str(n.marker))
+    shutil.rmtree(old, ignore_errors=True)
+    _link_home(n)
+
+
+def _link_home(n: P.NetplayPaths) -> None:
+    """HippOS layout: current/ gets portable.txt, patches/ and a link to the
+    program, the way HippOS sets up Xenia Canary."""
+    n.home.mkdir(parents=True, exist_ok=True)
+    (n.home / "portable.txt").touch()
+    n.patches.mkdir(exist_ok=True)
+    if not n.separate_home:
+        return
+    for old in n.home.glob("*.exe"):
+        if old.is_symlink():
+            old.unlink()
+    exe = exe_path()
+    if exe:
+        (n.home / exe.name).symlink_to(exe)
+
+
 def info() -> Optional[dict]:
+    _migrate_legacy()
     try:
-        return json.loads(VERSION_FILE.read_text())
+        return json.loads(_paths().marker.read_text())
     except (OSError, ValueError):
         return None
 
@@ -55,9 +103,11 @@ def installed() -> bool:
 
 
 def exe_path() -> Optional[Path]:
-    if not P.NETPLAY_DIR.is_dir():
+    """The Netplay program in the program folder."""
+    prog = _paths().program
+    if not prog.is_dir():
         return None
-    exes = sorted(P.NETPLAY_DIR.glob("*.exe"))
+    exes = sorted(e for e in prog.glob("*.exe") if not e.is_symlink())
     for e in exes:
         if "netplay" in e.name.lower():
             return e
@@ -107,7 +157,9 @@ def install(channel: str = "stable", progress=None) -> str:
     else:
         tag, url = latest_release()
     data = _download(url, progress)
-    new = P.NETPLAY_DIR.with_name("xenia-netplay.new")
+    _migrate_legacy()
+    n = _paths()
+    new = n.program.with_name(n.program.name + STAGING_SUFFIX)
     if new.exists():
         shutil.rmtree(new)
     new.mkdir(parents=True)
@@ -123,25 +175,26 @@ def install(channel: str = "stable", progress=None) -> str:
     if not any(new.glob("*.exe")):
         shutil.rmtree(new)
         raise RuntimeError("The download didn't contain a Xenia program.")
-    if P.NETPLAY_DIR.is_dir():
-        for name in KEEP:
-            src = P.NETPLAY_DIR / name
-            if src.exists():
-                dst = new / name
-                if dst.exists():
-                    shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
-                shutil.move(str(src), str(dst))
-        shutil.rmtree(P.NETPLAY_DIR)
-    new.rename(P.NETPLAY_DIR)
-    (P.NETPLAY_DIR / "portable.txt").touch()
-    (P.NETPLAY_DIR / "patches").mkdir(exist_ok=True)
-    VERSION_FILE.write_text(json.dumps({"version": tag, "channel": channel, "installed": int(time.time())}))
+    if n.program.is_dir():
+        if not n.separate_home:          # Batocera: user files sit next to the program
+            for name in KEEP:
+                src = n.program / name
+                if src.exists():
+                    dst = new / name
+                    if dst.exists():
+                        shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
+                    shutil.move(str(src), str(dst))
+        shutil.rmtree(n.program)
+    new.rename(n.program)
+    _link_home(n)
+    n.marker.write_text(json.dumps({"version": tag, "channel": channel, "installed": int(time.time())}))
     return tag
 
 
 def uninstall() -> None:
-    if P.NETPLAY_DIR.exists():
-        shutil.rmtree(P.NETPLAY_DIR)
+    for folder in (_paths().root, P.LEGACY_NETPLAY_DIR):
+        if folder.exists():
+            shutil.rmtree(folder)
     profiles.set_system_emulator(None, only_if="xenia-netplay")
     for prof in profiles.all_profiles():
         if prof.emulator == "xenia-netplay":
@@ -184,7 +237,7 @@ def base_settings() -> dict[str, Any]:
         "HID.hid": "sdl",
         "General.discord": False,
         "Storage.content_root": str(P.content_root()),
-        "Storage.storage_root": str(P.NETPLAY_DIR),
+        "Storage.storage_root": str(_paths().home),
         "Storage.cache_root": str(cache),
         "Storage.mount_scratch": True,
         "Memory.protect_zero": False,
@@ -197,14 +250,14 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
     """Write Netplay's config for this launch: the host's Xenia settings
     (when given), Netplay's own saved keys, then this game's profile."""
     data: dict = {}
-    if P.NETPLAY_TOML.is_file():
+    if _paths().toml.is_file():
         try:
-            data = tomlio.load(P.NETPLAY_TOML)
+            data = tomlio.load(_paths().toml)
         except Exception:
             data = {}
     # undo the previous game's profile so it doesn't leak into this one
     try:
-        for key, prev in json.loads(UNDO_FILE.read_text()).items():
+        for key, prev in json.loads(_undo_file().read_text()).items():
             if prev == "__xm_missing__":
                 tomlio.del_path(data, key)
             else:
@@ -232,13 +285,13 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None) -> Path:
         for key in dotted.split("+"):
             prev = tomlio.set_path(data, key, val)
             undo.setdefault(key, "__xm_missing__" if prev is tomlio.MISSING else prev)
-    tomlio.save(P.NETPLAY_TOML, data)
-    UNDO_FILE.write_text(json.dumps(undo))
+    tomlio.save(_paths().toml, data)
+    _undo_file().write_text(json.dumps(undo))
     if selection:
         v = P.variant("xenia-netplay")
         if v:
             patches.apply(v, selection)
-    return P.NETPLAY_TOML
+    return _paths().toml
 
 
 def winpath(p: Path | str) -> str:
@@ -273,7 +326,10 @@ def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
     args = ["--config", winpath(cfg), winpath(target)]
     if P.detect_os() == "hippos" and HIPPOS_CANARY_LAUNCHER.is_file():
         prefix = _hippos_wine()[1]
-        env = dict(os.environ, XENIA_EXE=str(exe), XENIA_HOME=str(P.NETPLAY_DIR), XENIA_PREFIX=str(prefix),
+        n = _paths()
+        home_exe = n.home / exe.name
+        env = dict(os.environ, XENIA_EXE=str(home_exe if home_exe.exists() else exe), XENIA_HOME=str(n.home),
+                   XENIA_PREFIX=str(prefix),
                    VKD3D_SHADER_CACHE_PATH=str(P.USERDATA / "cache" / "xenia-netplay"))
         return [str(HIPPOS_CANARY_LAUNCHER), *args], env
     wine, prefix = _hippos_wine() if P.detect_os() == "hippos" else _batocera_wine()
@@ -292,6 +348,6 @@ def launch(rom: str) -> int:
     game = library.find(rom)
     start = time.time()
     try:
-        return subprocess.call(cmd, env=env, cwd=str(P.NETPLAY_DIR))
+        return subprocess.call(cmd, env=env, cwd=str(_paths().home))
     finally:
         playtime.record(game.key, time.time() - start)

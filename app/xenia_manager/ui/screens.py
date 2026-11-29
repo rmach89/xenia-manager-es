@@ -749,7 +749,7 @@ class NetplayScreen(Screen):
         self.subtitle = ("AdrianCassar's Xenia Canary fork with online play. Runs under Wine; "
                          "shares saves, DLC and updates with your other Xenia builds.")
         self.items = [Item("Installed version", value=lambda: f"{inf['version']} ({inf.get('channel', 'stable')})"
-                           if inf else "Not installed", hint=str(P.NETPLAY_DIR))]
+                           if inf else "Not installed", hint=str(P.netplay_paths().root))]
         self.items.append(Item("Install / update (stable)" if inf else "Install Xenia Netplay (stable)",
                                lambda: self._install("stable"),
                                hint="Latest release from github.com/AdrianCassar/xenia-canary."))

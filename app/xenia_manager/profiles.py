@@ -103,7 +103,7 @@ EMULATOR_CHOICES = [("System default", None), ("Xenia Canary", "xenia-canary"),
 
 def emulator_choices() -> list[tuple[str, Optional[str]]]:
     """Builds the user can pick: Netplay only once it's installed."""
-    netplay_ready = (P.NETPLAY_DIR / ".xm-installed").exists()
+    netplay_ready = P.netplay_paths().marker.exists()
     return [c for c in EMULATOR_CHOICES if c[1] != "xenia-netplay" or netplay_ready]
 
 

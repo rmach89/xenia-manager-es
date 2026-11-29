@@ -96,7 +96,7 @@ def _cmd_netplay(a) -> int:
     if a.action == "status":
         inf = netplay.info()
         print(f"Xenia Netplay: {inf['version'] + ' (' + inf.get('channel', '') + ')' if inf else 'not installed'}")
-        print(f"  folder {P.NETPLAY_DIR}")
+        print(f"  folder {P.netplay_paths().root}")
     elif a.action in ("install", "update"):
         print(f"Installed {netplay.install('nightly' if a.nightly else 'stable')}")
     elif a.action == "remove":

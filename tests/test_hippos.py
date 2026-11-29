@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 import test_core as tc  # noqa: E402  (sets XM_USERDATA to a temp dir)
 
 os.environ["XM_PLATFORM"] = "hippos"
-from xenia_manager import netplay, profiles  # noqa: E402
+from xenia_manager import netplay, profiles, tomlio  # noqa: E402
 from xenia_manager import platform as P  # noqa: E402
 
 P.detect_os.cache_clear()
@@ -41,16 +41,39 @@ check(canary.installed_marker == emu / "xenia-canary/emulator" and not canary.in
 check(canary.installed)
 check(P.variant("xenia") is None)                      # folded into Canary on HippOS
 check(P.shipped_patch_dirs() == [emu / "xenia-canary/emulator/patches"])
-check(not str(P.NETPLAY_DIR).startswith(str(emu)))     # HippOS's updater prunes /userdata/emulators
+n = P.netplay_paths()
+check(n.root == emu / "xenia-netplay" and n.program == n.root / "emulator" and n.home == n.root / "current", n)
+check(n.toml == n.home / "xenia-canary-netplay.config.toml" and n.patches == n.home / "patches")
 
-# Netplay goes through HippOS's Canary launcher when it exists
+# an install from before 1.2.3 in /userdata/system/xenia-netplay is moved over
+old = P.LEGACY_NETPLAY_DIR
+old.mkdir(parents=True)
+(old / "xenia_canary_netplay.exe").write_bytes(b"MZ")
+(old / "LICENSE").write_text("BSD")
+(old / "patches").mkdir()
+(old / "patches" / "mine.patch.toml").write_text("x")
+(old / "xenia-canary-netplay.config.toml").write_text("[GPU]\nvsync = false\n")
+(old / ".xm-installed").write_text('{"version": "v5.0.0", "channel": "stable"}')
+check(netplay.info()["version"] == "v5.0.0" and not old.exists())
+check((n.program / "xenia_canary_netplay.exe").is_file() and (n.program / "LICENSE").is_file())
+check((n.patches / "mine.patch.toml").is_file() and n.toml.is_file() and (n.home / "portable.txt").is_file())
+link = n.home / "xenia_canary_netplay.exe"
+check(link.is_symlink() and link.resolve() == (n.program / "xenia_canary_netplay.exe").resolve())
+check(netplay.exe_path() == n.program / "xenia_canary_netplay.exe")
+
+# update in place: program replaced, config/patches kept, no ".new" folders
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w") as zf:
-    zf.writestr("xenia_canary_netplay.exe", b"MZ")
+    zf.writestr("xenia_canary_netplay_windows/xenia_canary_netplay.exe", b"MZ2")
 netplay.latest_release = lambda: ("v6.0.0", "x")
 netplay._download = lambda url, progress=None: buf.getvalue()
-netplay.install()
-check(not (P.HOME / "xenia-netplay.new").exists() and not any(emu.glob("*.new")))
+check(netplay.install() == "v6.0.0" and netplay.installed())
+check((n.program / "xenia_canary_netplay.exe").read_bytes() == b"MZ2" and not (n.program / "LICENSE").exists())
+check((n.patches / "mine.patch.toml").is_file() and "vsync" in n.toml.read_text())
+check(not any(p.name.endswith(".new") or p.name.endswith(".xm-staging") for p in emu.rglob("*")))
+check(not (n.root / ".hippos-sha256").exists())          # never looks like a HippOS-managed emulator
+check(P.variant("xenia-netplay").installed and P.variant("xenia-netplay").toml == n.toml)
+
 P.ROMS_DIR.mkdir(parents=True, exist_ok=True)
 rom = P.ROMS_DIR / "Halo.iso"
 tc.make_iso(rom, tc.TID)
@@ -64,10 +87,14 @@ except RuntimeError as e:
 launcher.parent.mkdir(parents=True)
 launcher.write_text("#!/bin/bash\n")
 cmd, env = netplay.launch_command(str(rom))
-check(cmd == [str(launcher), "--config", "z:" + str(P.NETPLAY_TOML), f"z:{rom}"], cmd)
-check(env["XENIA_EXE"] == str(netplay.exe_path()) and env["XENIA_HOME"] == str(P.NETPLAY_DIR), env)
+check(cmd == [str(launcher), "--config", "z:" + str(n.toml), f"z:{rom}"], cmd)
+check(env["XENIA_EXE"] == str(link) and env["XENIA_HOME"] == str(n.home), env)
 check(env["XENIA_PREFIX"] == str(P.USERDATA / "wine-bottles" / "xenia-netplay"))
+check(tomlio.load(n.toml)["Storage"]["storage_root"] == str(n.home))
 check(("Xenia Netplay", "xenia-netplay") in profiles.emulator_choices())
+
+netplay.uninstall()
+check(not n.root.exists() and (emu / "xenia-canary").exists())
 
 print(f"all {ok} HippOS checks passed")
 shutil.rmtree(P.USERDATA, ignore_errors=True)

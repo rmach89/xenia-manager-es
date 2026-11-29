@@ -132,9 +132,15 @@ license at all, so arcade games run there as trials until you turn this on.)
 ## Xenia Netplay
 
 Open **Xenia Netplay** on the home screen to install the latest stable release
-(or the newest nightly), update it, download its patches, or remove it. It's
-installed to `/userdata/system/xenia-netplay`; it's a Windows build and runs
-under your system's Wine. Saves, DLC and title updates are shared with your other
+(or the newest nightly), update it, download its patches, or remove it. It's a
+Windows build and runs under your system's Wine. It's installed to:
+
+* **Batocera:** `/userdata/system/xenia-netplay`
+* **HippOS:** `/userdata/emulators/xenia-netplay`, laid out like HippOS's own
+  emulators: `emulator/` holds the program, `current/` the config, patches and
+  `portable.txt`. HippOS's updater leaves it alone (it only removes folders there
+  ending in `.new` or carrying its `.hippos-sha256` stamp, which Netplay never has).
+  Installs from older versions in `/userdata/system/xenia-netplay` move over automatically. Saves, DLC and title updates are shared with your other
 Xenia builds, and game profiles, patches and the arcade unlock apply to it too.
 
 * **Batocera:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`. A small
@@ -146,9 +152,7 @@ Xenia builds, and game profiles, patches and the arcade unlock apply to it too.
   file, so choose it in Xenia Manager.
 * **HippOS:** start Netplay games from Xenia Manager (game page → **Play with
   Xenia Netplay**). They run through HippOS's own Xenia Canary launcher, so Netplay
-  gets the same Wine setup (wine-proton, DXVK/VKD3D) as Canary. Netplay lives in
-  `/userdata/system/xenia-netplay` rather than `/userdata/emulators`, because
-  HippOS's updater removes folders there that it doesn't manage.
+  gets the same Wine setup (wine-proton, DXVK/VKD3D) as Canary.
 
 Removing Netplay (or uninstalling Xenia Manager) switches any game set to Netplay
 back to the system default.
@@ -180,7 +184,7 @@ switched-off items move to `/userdata/system/configs/xenia-manager/disabled-cont
 | Path | What |
 |---|---|
 | `/userdata/system/xenia-manager` | Program files |
-| `/userdata/system/xenia-netplay` | Xenia Netplay (if installed) |
+| `/userdata/system/xenia-netplay` (Batocera), `/userdata/emulators/xenia-netplay` (HippOS) | Xenia Netplay (if installed) |
 | `/userdata/system/configs/xenia-manager` | Profiles, game cache, patches |
 | `/userdata/system/logs/xenia-manager*.log` | Logs (main, game-start hook, HippOS watcher, install/update) |
 | `/userdata/saves/xenia-manager/backups` | Save backups |
