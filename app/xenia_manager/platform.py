@@ -163,19 +163,85 @@ def _newest(paths: list[Path]) -> Optional[Path]:
     return max(paths, key=mtime) if paths else None
 
 
+def _user_xenia_dirs() -> list[Path]:
+    """Where Xenia keeps its files when started without a storage root:
+    $XDG_DATA_HOME/Xenia, else $HOME/Xenia (xenia_main.cc / GetUserFolder)."""
+    dirs = []
+    for var in ("XDG_DATA_HOME", "HOME"):
+        v = os.environ.get(var)
+        if v:
+            dirs.append(Path(v) / "Xenia")
+    dirs += [HOME / "Xenia", HOME / ".local" / "share" / "Xenia"]
+    for base in (Path("/home"),):
+        try:
+            dirs += [d / "Xenia" for d in base.iterdir() if d.is_dir()]
+            dirs += [d / ".local" / "share" / "Xenia" for d in base.iterdir() if d.is_dir()]
+        except OSError:
+            pass
+    out: list[Path] = []
+    for d in dirs:
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def edge_log_roots(program: Optional[Path] = None) -> dict[str, Path]:
+    """The storage and content folders Edge last used, from its own log.
+
+    Edge always writes xenia.log next to its program and logs
+    "Storage root: ..." and "Content root: ..." on every start, with the
+    user name in paths replaced by $USER.
+    """
+    program = program or _hippos_edge_marker()
+    logs = [program.parent / "xenia.log"]
+    try:
+        logs.append(program.resolve().parent / "xenia.log")
+    except OSError:
+        pass
+    try:
+        import getpass
+        user = os.environ.get("USER") or getpass.getuser()
+    except Exception:
+        user = ""
+    out: dict[str, Path] = {}
+    for log in logs:
+        try:
+            with open(log, "r", errors="replace") as fh:
+                head = fh.read(256 * 1024)        # these come first, right after start-up
+        except OSError:
+            continue
+        for key, label in (("storage", "Storage root: "), ("content", "Content root: ")):
+            i = head.rfind(label)
+            if i < 0:
+                continue
+            value = head[i + len(label):].splitlines()[0].strip()
+            if user:
+                value = "/".join(user if part == "$USER" else part for part in value.split("/"))
+            if value.startswith("/"):
+                out[key] = Path(value)
+        if out:
+            break
+    return out
+
+
 def _hippos_edge_toml() -> Path:
     """Where Xenia Edge keeps its config on this HippOS install.
 
-    Edge reads <storage_root>/xenia-edge.config.toml. HippOS's launcher uses
-    /userdata/system/configs/xenia-edge, but installs differ, so every likely
-    place is searched and the most recently written config wins (that's the
-    one the last game launch used).
+    Edge reads <storage_root>/xenia-edge.config.toml. First choice is the
+    storage root Edge itself logged on its last start; otherwise the most
+    recently written config among HippOS's launcher folder, the Edge program
+    folder and Xenia's per-user folder ($HOME/Xenia) wins.
     """
     name = "xenia-edge.config.toml"
+    logged = edge_log_roots().get("storage")
+    if logged and (logged / name).is_file():
+        return logged / name
     edge = HIPPOS_EMULATORS / "xenia-edge"
-    found = _walk_find(edge, {name}, 4) + _walk_find(HOME / "configs", {name}, 2) \
-        + _walk_find(HOME / ".local" / "share" / "Xenia", {name}, 1)
-    return _newest(found) or HOME / "configs" / "xenia-edge" / name
+    found = _walk_find(edge, {name}, 4) + _walk_find(HOME / "configs", {name}, 2)
+    for d in _user_xenia_dirs():
+        if (d / name).is_file():
+            found.append(d / name)
+    return _newest(found) or (logged / name if logged else HOME / "configs" / "xenia-edge" / name)
 
 
 def _hippos_edge_marker() -> Path:
@@ -264,8 +330,9 @@ def content_roots() -> list[Path]:
     keep its own; gamer profiles are looked for in all of them.
     """
     out: list[Path] = []
+    logged = [edge_log_roots().get("content")] if detect_os() == "hippos" else []
     for root in [content_root()] + [_toml_content_root(v.toml) for v in variants() if v.toml.is_file()] \
-            + [DEFAULT_CONTENT_ROOT]:
+            + logged + [DEFAULT_CONTENT_ROOT]:
         if root and root not in out and (root.is_dir() or not out):
             out.append(root)
     return out

@@ -80,6 +80,40 @@ check(edge().toml == cur)
 cur.unlink()
 check(edge().toml == std)
 
+# ---- Edge started some other way: $HOME/Xenia, and what Edge's own log says ----------------
+home = P.USERDATA / "fakehome"
+os.environ["HOME"] = str(home)
+os.environ.pop("XDG_DATA_HOME", None)
+os.environ["USER"] = "hippos"
+touch(home / "Xenia" / "xenia-edge.config.toml", "[Storage]\n", 5000)       # newest: Edge's per-user folder
+check(edge().toml == home / "Xenia" / "xenia-edge.config.toml", edge().toml)
+check(home / "Xenia" / "content" in P.content_roots() or not (home / "Xenia" / "content").is_dir())
+
+# the log next to the program names the folders; "$USER" stands for the user name
+elsewhere = P.USERDATA / "home-of" / "hippos" / "EdgeData"
+touch(elsewhere / "xenia-edge.config.toml", "[Storage]\n", 10)              # oldest, but the log says so
+log = emu / "xenia-edge" / "bin" / "xenia.log"
+touch(log, "i> 00000001 Build: detached@1eae962\n"
+           f"i> 00000001 Storage root: {str(elsewhere).replace('/hippos/', '/$USER/')}\n"
+           f"i> 00000001 Content root: {str(elsewhere).replace('/hippos/', '/$USER/')}/content\n"
+           "i> 00000001 Cache root: /x\n", 6000)
+r = P.edge_log_roots()
+check(r == {"storage": elsewhere, "content": elsewhere / "content"}, r)
+check(edge().toml == elsewhere / "xenia-edge.config.toml", edge().toml)
+(elsewhere / "content").mkdir()
+check(elsewhere / "content" in P.content_roots(), P.content_roots())
+make_profile_dir = elsewhere / "content" / "E0300000ABCDEF01" / "FFFE07D1" / "00010000" / "E0300000ABCDEF01"
+make_profile_dir.mkdir(parents=True)
+(make_profile_dir / "Account").write_bytes(gamer.encrypt_account(gamer.new_account_info("zipper89")))
+check(any(p.gamertag == "zipper89" for p in gamer.profiles()), [p.label for p in gamer.profiles()])
+# the logged folder no longer holds a config: back to the newest one
+(elsewhere / "xenia-edge.config.toml").unlink()
+check(edge().toml == home / "Xenia" / "xenia-edge.config.toml")
+log.unlink()
+import shutil as _sh  # noqa: E402
+_sh.rmtree(home)
+_sh.rmtree(P.USERDATA / "home-of")
+
 # relative content_root is relative to the storage root (the config's folder)
 (xdg / "xenia-edge.config.toml").write_text('[Storage]\ncontent_root = "mycontent"\n')
 check(P._toml_content_root(xdg / "xenia-edge.config.toml") == xdg / "mycontent")
