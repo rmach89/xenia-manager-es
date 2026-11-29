@@ -310,6 +310,12 @@ def link_hippos_launcher() -> bool:
 
 # ---- config -------------------------------------------------------------------------
 
+def _shared_content() -> Path:
+    """The content folder every build shares (profiles, saves, updates)."""
+    from . import sharedcontent
+    return sharedcontent.shared_root()
+
+
 def base_settings() -> dict[str, Any]:
     cache = P.USERDATA / "cache" / "xenia-netplay"
     cache.mkdir(parents=True, exist_ok=True)
@@ -318,7 +324,7 @@ def base_settings() -> dict[str, Any]:
         "HID.hid": "sdl",
         "GPU.gpu": "vulkan",
         "General.discord": False,
-        "Storage.content_root": str(P.content_root()),
+        "Storage.content_root": str(_shared_content()),
         "Storage.storage_root": str(_paths().home),
         "Storage.cache_root": str(cache),
         "Storage.mount_scratch": True,
@@ -331,6 +337,10 @@ def base_settings() -> dict[str, Any]:
 def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool = False) -> Path:
     """Write Netplay's config for this launch: the host's Xenia settings
     (when given), Netplay's own saved keys, then this game's profile."""
+    # Edge may still hold gamer profiles and saves in its own folder: bring
+    # them into the shared one first, so Netplay sees them
+    from . import sharedcontent
+    sharedcontent.unify_quietly()
     data: dict = {}
     if _paths().toml.is_file():
         try:

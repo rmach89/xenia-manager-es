@@ -101,6 +101,16 @@ r = SC.unify()
 check(r["kept_aside"] == 1 and (shared / "0000000000000000").is_dir())
 check((Path(r["kept_aside_in"]) / "0000000000000000").read_bytes() == b"odd file")
 
+# Netplay: a launch first brings Edge's profiles over, then uses the shared folder
+from xenia_manager import netplay  # noqa: E402
+write(edge_toml, '[Storage]\n')
+prof2 = own / "E0300000ABCDEF02" / "FFFE07D1" / "00010000" / "E0300000ABCDEF02"
+write(prof2 / "Account", gamer.encrypt_account(gamer.new_account_info("Netplayer")))
+cfg = netplay.prepare_config(str(P.USERDATA / "roms" / "xbox360" / "Halo Reach.iso"))
+check(tomlio.load(cfg)["Storage"]["content_root"] == str(shared))
+check((shared / "E0300000ABCDEF02" / "FFFE07D1" / "00010000" / "E0300000ABCDEF02" / "Account").is_file())
+check("Netplayer" in [p.gamertag for p in gamer.profiles(shared)])
+
 # not HippOS: never touched
 os.environ["XM_PLATFORM"] = "batocera"
 P.detect_os.cache_clear()
