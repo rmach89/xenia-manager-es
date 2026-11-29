@@ -8,6 +8,7 @@ Paths mirror what the host launchers write:
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -132,34 +133,62 @@ def _first_file(candidates: list[Path]) -> Path:
     return candidates[0]
 
 
+def _walk_find(top: Path, names: set[str], depth: int, want_exec: bool = False) -> list[Path]:
+    """Files called one of `names` under `top`, at most `depth` folders down."""
+    found: list[Path] = []
+    if not top.is_dir():
+        return found
+    top_depth = len(top.parts)
+    for dirpath, dirnames, filenames in os.walk(top, followlinks=True):
+        here = Path(dirpath)
+        if len(here.parts) - top_depth >= depth:
+            dirnames[:] = []
+        # skip big folders that never hold the program or its config
+        dirnames[:] = [d for d in dirnames if d not in ("content", "cache", "cache0", "cache1", "shader_cache",
+                                                       "patches", "logs", ".git")]
+        for f in filenames:
+            if f in names:
+                path = here / f
+                if not want_exec or os.access(path, os.X_OK):
+                    found.append(path)
+    return found
+
+
+def _newest(paths: list[Path]) -> Optional[Path]:
+    def mtime(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0.0
+    return max(paths, key=mtime) if paths else None
+
+
 def _hippos_edge_toml() -> Path:
     """Where Xenia Edge keeps its config on this HippOS install.
 
-    HippOS installs Edge in /userdata/emulators/xenia-edge like Canary
-    (emulator/ the program, current/ its config and runtime), so that comes
-    first. Edge reads <storage_root>/xenia-edge.config.toml, so a build
-    started another way (portable.txt next to the program, or no storage
-    root at all, i.e. ~/.local/share/Xenia) is looked for too.
+    Edge reads <storage_root>/xenia-edge.config.toml. HippOS's launcher uses
+    /userdata/system/configs/xenia-edge, but installs differ, so every likely
+    place is searched and the most recently written config wins (that's the
+    one the last game launch used).
     """
     name = "xenia-edge.config.toml"
     edge = HIPPOS_EMULATORS / "xenia-edge"
-    return _first_file([
-        edge / "current" / name,
-        edge / "emulator" / name,
-        edge / "emulator" / "bin" / name,
-        edge / "bin" / name,
-        edge / name,
-        HOME / "configs" / "xenia-edge" / name,
-        HOME / ".local" / "share" / "Xenia" / name,
-        HOME / "configs" / "Xenia" / name,
-    ])
+    found = _walk_find(edge, {name}, 4) + _walk_find(HOME / "configs", {name}, 2) \
+        + _walk_find(HOME / ".local" / "share" / "Xenia", {name}, 1)
+    return _newest(found) or HOME / "configs" / "xenia-edge" / name
 
 
 def _hippos_edge_marker() -> Path:
+    """The Edge program: in /userdata/emulators/xenia-edge (any layout) or on PATH."""
     edge = HIPPOS_EMULATORS / "xenia-edge"
-    return _first_file([edge / "emulator" / "bin" / "xenia-edge", edge / "emulator" / "xenia-edge",
-                        edge / "bin" / "xenia-edge", edge / "xenia-edge",
-                        Path("/usr/bin/xenia-edge"), edge / "emulator", edge])
+    found = _walk_find(edge, {"xenia-edge", "xenia_edge", "xenia-edge.bin"}, 3, want_exec=True)
+    if found:
+        return sorted(found, key=lambda p: (p.name != "xenia-edge", len(p.parts)))[0]
+    for b in ("xenia-edge", "xenia_edge"):
+        w = shutil.which(b)
+        if w:
+            return Path(w)
+    return edge / "bin" / "xenia-edge"
 
 
 def _host_variants() -> tuple[Variant, ...]:

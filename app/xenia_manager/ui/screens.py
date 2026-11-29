@@ -812,7 +812,10 @@ class StatusScreen(Screen):
                 state = "Ready"
             else:
                 state = "Start a game with it once"
-            self.items.append(Item(v.label, value=(lambda s=state: s), hint=str(v.toml)))
+            hint = (f"{state}.  Program: {v.installed_marker}"
+                    f"{'' if v.installed else ' (not found)'}  |  Config: {v.toml}"
+                    f"{'' if v.toml.is_file() else ' (not found)'}")
+            self.items.append(Item(v.label, value=(lambda s=state: s), hint=hint))
         self.items += [
             Item("Folders", header=True),
             Item("Saves / content", value=lambda: str(P.content_root()), hint="Where Xenia keeps saves, DLC and updates."),

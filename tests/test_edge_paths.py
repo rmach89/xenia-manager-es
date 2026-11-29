@@ -35,40 +35,50 @@ emu = P.USERDATA / "emulators"
 std = P.HOME / "configs" / "xenia-edge" / "xenia-edge.config.toml"
 cur = emu / "xenia-edge" / "current" / "xenia-edge.config.toml"
 
-# nothing yet: /userdata/emulators/xenia-edge/current, like Canary
-check(edge().toml == cur and not edge().installed and not edge().initialised, edge())
-check(edge().patches_dir == cur.parent / "patches")
 
-# HippOS ships Edge as /userdata/emulators/xenia-edge/bin/xenia-edge
-(emu / "xenia-edge" / "bin").mkdir(parents=True)
-(emu / "xenia-edge" / "bin" / "xenia-edge").write_text("#!/bin/sh\n")
-check(edge().installed and edge().installed_marker.name == "xenia-edge")
+def touch(path: Path, text: str, when: float, exe: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    if exe:
+        path.chmod(0o755)
+    os.utime(path, (when, when))
+
+
+# nothing yet: HippOS's launcher folder, not found, so "start a game once"
+check(edge().toml == std and not edge().installed and not edge().initialised, edge())
+
+# the program, wherever HippOS put it under /userdata/emulators/xenia-edge
+touch(emu / "xenia-edge" / "lib" / "libc++.so.1", "", 1)
+touch(emu / "xenia-edge" / "bin" / "xenia-edge.bin", "", 1, exe=True)
+check(edge().installed and edge().installed_marker.name == "xenia-edge.bin")
+touch(emu / "xenia-edge" / "bin" / "xenia-edge", "#!/bin/sh\n", 1, exe=True)
+check(edge().installed_marker == emu / "xenia-edge" / "bin" / "xenia-edge")      # the wrapper preferred
+nonexec = emu / "xenia-edge" / "share" / "xenia-edge"
+touch(nonexec, "doc", 1)
+check(edge().installed_marker != nonexec)                                          # must be runnable
 
 # Edge started outside the front end, no storage root: ~/.local/share/Xenia
 xdg = P.HOME / ".local" / "share" / "Xenia"
-xdg.mkdir(parents=True)
-(xdg / "xenia-edge.config.toml").write_text("[Storage]\n")
+touch(xdg / "xenia-edge.config.toml", "[Storage]\n", 1000)
 check(edge().toml == xdg / "xenia-edge.config.toml" and edge().initialised, edge().toml)
 check(edge().patches_dir == xdg / "patches")
-# no content_root in it: Xenia's default, <storage_root>/content
 check(xdg / "content" not in P.content_roots())           # not there yet
 (xdg / "content").mkdir()
-check(P.content_roots()[-1] == xdg / "content" or xdg / "content" in P.content_roots(), P.content_roots())
+check(xdg / "content" in P.content_roots(), P.content_roots())
 
-# the launcher's config in /userdata/system/configs is found too
-std.parent.mkdir(parents=True)
-std.write_text('[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"))
+# a game launched from the front end writes the launcher's config: newest wins
+touch(std, '[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"), 2000)
 check(edge().toml == std and edge().initialised)
 check(P.content_root() == P.USERDATA / "saves" / "xbox360")
 
-# HippOS's own layout, /userdata/emulators/xenia-edge/{emulator,current}, comes first
-(emu / "xenia-edge" / "emulator" / "bin").mkdir(parents=True)
-(emu / "xenia-edge" / "emulator" / "bin" / "xenia-edge").write_text("#!/bin/sh\n")
-check(edge().installed_marker == emu / "xenia-edge" / "emulator" / "bin" / "xenia-edge")
-cur.parent.mkdir(parents=True)
-cur.write_text('[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"))
-check(edge().toml == cur and edge().initialised and edge().patches_dir == cur.parent / "patches", edge())
+# a config inside /userdata/emulators/xenia-edge, written later, wins in turn
+touch(cur, '[Storage]\ncontent_root = "%s"\n' % (P.USERDATA / "saves" / "xbox360"), 3000)
+check(edge().toml == cur and edge().patches_dir == cur.parent / "patches", edge())
+# configs inside content/ or cache/ are never picked
+touch(emu / "xenia-edge" / "current" / "content" / "xenia-edge.config.toml", "", 9000)
+check(edge().toml == cur)
 cur.unlink()
+check(edge().toml == std)
 
 # relative content_root is relative to the storage root (the config's folder)
 (xdg / "xenia-edge.config.toml").write_text('[Storage]\ncontent_root = "mycontent"\n')

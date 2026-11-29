@@ -124,7 +124,9 @@ def _cmd_status(a) -> int:
         state = "installed" if v.installed else "not installed"
         if v.installed:
             state += ", ready" if v.initialised else ", launch any game once to set it up"
-        print(f"  {v.label:13} {state}  ({v.toml})")
+        print(f"  {v.label:13} {state}")
+        print(f"  {'':13} program {v.installed_marker}{'' if v.installed else '  (not found)'}")
+        print(f"  {'':13} config  {v.toml}{'' if v.toml.is_file() else '  (not found)'}")
     print(f"  content root  {P.content_root()}")
     print(f"  profiles      {len(profiles.all_profiles())}")
     return 0

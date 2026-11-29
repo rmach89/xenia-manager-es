@@ -97,7 +97,7 @@ On HippOS the service also runs the launch watcher. Keep it enabled
 |---|---|---|
 | Program files | `/usr/xenia-canary`, `/usr/xenia`, `/usr/bin/xenia-edge` | `/userdata/emulators/xenia-canary/emulator`, `/userdata/emulators/xenia-edge` |
 | Canary config | `/userdata/system/wine-bottles/xbox360/xenia-canary/` | `/userdata/emulators/xenia-canary/current/` |
-| Edge config | `/userdata/system/configs/Xenia/` | `/userdata/emulators/xenia-edge/current/` (program in `/userdata/emulators/xenia-edge/emulator`); `/userdata/system/configs/xenia-edge/` and `~/.local/share/Xenia` are checked too |
+| Edge config | `/userdata/system/configs/Xenia/` | found by searching `/userdata/emulators/xenia-edge`, `/userdata/system/configs` and `~/.local/share/Xenia`; the most recently written `xenia-edge.config.toml` is the one used. The status screen shows the program and config it found |
 | Saves / DLC / updates | `/userdata/saves/xbox360` | `/userdata/saves/xbox360` |
 
 (HippOS bind-mounts `/userdata/emulators` at `/opt/emulators`; its old regular
