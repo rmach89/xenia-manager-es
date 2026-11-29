@@ -260,6 +260,14 @@ folder**. You can also browse to a file, e.g. on a USB stick. Packages are place
 in Xenia's content folder (`/userdata/saves/xbox360/0000000000000000/<TitleID>/…`);
 switched-off items move to `/userdata/system/configs/xenia-manager/disabled-content`.
 
+On HippOS, if Xenia Edge keeps its own content folder (it does when started
+without HippOS's storage root, e.g. `$HOME/Xenia/content`), Xenia Manager moves
+everything in it into the shared `/userdata/saves/xbox360` and points Edge's
+config there, so every build sees the same updates, DLC, saves and gamer
+profiles. Nothing is overwritten: a file that exists in both places with
+different contents keeps the shared copy, and Edge's goes to
+`backups/edge-content-<date>`. This waits while Edge is running.
+
 Title updates are marked **Matches** when they were made for your copy of the
 game (same region and disc revision) and **Wrong version** when they weren't;
 Xenia skips a wrong one. Matching ones are listed first, a wrong one is never

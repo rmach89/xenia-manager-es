@@ -140,6 +140,8 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
         profiles.migrate_to_es()
     except Exception as e:  # never block a launch
         log.warning("settings migration failed: %s", e)
+    from .sharedcontent import unify_quietly
+    unify_quietly()
     lock = P.RUN_DIR / f"{launcher_pid}.lock"
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
