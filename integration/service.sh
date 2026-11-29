@@ -52,6 +52,10 @@ links() {
         fi
     else
         echo "/userdata/Desktop/xenia-manager.desktop|${INTEG}/desktop/xenia-manager-bigscreen.desktop"
+        # Xenia Netplay as a HippOS emulator (only once Netplay is installed)
+        if [ -f /userdata/emulators/xenia-netplay/.xm-installed ]; then
+            echo "/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py|${INTEG}/hippos/launcher/xenia_manager_netplay_launcher.py"
+        fi
     fi
 }
 

@@ -93,8 +93,51 @@ check(env["XENIA_PREFIX"] == str(P.USERDATA / "wine-bottles" / "xenia-netplay"))
 check(tomlio.load(n.toml)["Storage"]["storage_root"] == str(n.home))
 check(("Xenia Netplay", "xenia-netplay") in profiles.emulator_choices())
 
+# ---- picking a Xenia build per game (hippos.conf) --------------------------------
+choices = profiles.emulator_choices()
+check(choices[0] == ("System default (Xenia Edge)", None), choices)
+check(("Xenia Canary", "xenia-canary") in choices and ("Xenia Netplay", "xenia-netplay") in choices, choices)
+check(("Xenia Edge", "xenia-edge") not in choices)          # not installed in this test
+conf = P.HOME / "hippos.conf"
+conf.write_text("system.language=en\n")
+check(profiles.set_game_emulator("Halo #1=Reach.iso", "xenia-netplay"))
+txt = conf.read_text()
+check('xbox360["Halo 1Reach.iso"].emulator=xenia-netplay' in txt and 'xbox360["Halo 1Reach.iso"].core=xenia_netplay' in txt, txt)
+check(profiles.get_game_emulator("Halo #1=Reach.iso") == "xenia-netplay" and "system.language=en" in txt)
+profiles.set_game_emulator("Halo #1=Reach.iso", "xenia-canary")
+check('Reach.iso"].core=xenia_canary' in conf.read_text() and "netplay" not in conf.read_text())
+profiles.set_game_emulator("Halo #1=Reach.iso", None)
+check("xbox360" not in conf.read_text())
+check(profiles.set_system_emulator("xenia-netplay") and profiles.get_system_emulator() == "xenia-netplay")
+check("xbox360.core=xenia_netplay" in conf.read_text())
+
+# ---- Netplay as a HippOS emulator: the launcher HippOS loads -----------------------
+import importlib.util  # noqa: E402
+link = netplay.hippos_launcher_link()
+check(link == emu / "xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py")
+check(link.is_symlink(), "install should link the HippOS launcher")
+src = HERE.parent / "integration/hippos/launcher/xenia_manager_netplay_launcher.py"
+link.unlink(); link.symlink_to(src)                            # the app dir isn't installed in tests
+sys.path.insert(0, str(HERE / "fakehippos"))
+import emulatorlauncher_registry as reg  # noqa: E402
+import emulatorlauncher_shared as sh  # noqa: E402
+os.environ.setdefault("XM_APP_DIR", "")
+spec = importlib.util.spec_from_file_location(link.stem, link)     # how HippOS loads it
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+check("xenia-netplay" in reg.REGISTERED and reg.REGISTERED["xenia-netplay"].hotkeys == "xenia-canary")
+p = profiles.load(tc.TID); p.settings = {"GPU.vsync": False}; profiles.save(p)
+rc = reg.REGISTERED["xenia-netplay"].launch(sh.LaunchContext("xbox360", rom))
+cmd, env, cwd = sh.LAUNCHES[-1]
+check(rc == 0 and cmd == [str(launcher), "--config", "z:" + str(n.toml), f"z:{rom}"], cmd)
+check(env["XENIA_EXE"] == str(n.home / "xenia_canary_netplay.exe") and env["XENIA_HOME"] == str(n.home), env)
+check(env["SDL_GAMECONTROLLERCONFIG"] == "pad" and cwd == n.home)
+cfg = tomlio.load(n.toml)
+check(cfg["GPU"]["gpu"] == "vulkan" and cfg["GPU"]["vsync"] is False and cfg["Content"]["license_mask"] == 1, cfg)
+check(cfg["Storage"]["storage_root"] == str(n.home))         # not Canary's folder
+
 netplay.uninstall()
 check(not n.root.exists() and (emu / "xenia-canary").exists())
+check(profiles.get_system_emulator() is None)                  # Netplay default cleared on removal
 
 print(f"all {ok} HippOS checks passed")
 shutil.rmtree(P.USERDATA, ignore_errors=True)

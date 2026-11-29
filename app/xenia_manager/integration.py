@@ -57,7 +57,7 @@ def clear_emulator_choices() -> None:
     from . import profiles
     for prof in profiles.all_profiles():
         if prof.emulator and prof.rom:
-            profiles.set_batocera_emulator(Path(prof.rom).name, None)
+            profiles.set_game_emulator(Path(prof.rom).name, None)
 
 
 def main(argv: list[str]) -> int:

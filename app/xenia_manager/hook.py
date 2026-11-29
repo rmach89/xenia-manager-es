@@ -143,6 +143,12 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
     except FileExistsError:
         return  # another watcher already handles this launch
     started = time.time()
+    if emulator is None:
+        # not on the command line: use the same per-game / system keys the launcher reads
+        try:
+            emulator = profiles.get_game_emulator(Path(rom).name) or profiles.get_system_emulator()
+        except Exception:
+            emulator = None
     try:
         if emulator == "xenia-netplay":
             log.info("launch %s via Xenia Netplay: config handled by the Netplay plugin", rom)

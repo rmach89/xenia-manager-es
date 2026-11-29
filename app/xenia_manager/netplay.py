@@ -7,8 +7,11 @@ under the system's own Wine:
   * Batocera: as the emulator "xenia-netplay", through a small batocera-launch
     plugin (integration/batocera/xenia_manager_netplay.py) that reuses
     Batocera's Xenia Wine bottle, controller and hotkey setup.
-  * HippOS: started from Xenia Manager (game page > Play with Xenia Netplay)
-    through HippOS's own Xenia Canary launcher (same Wine setup as Canary).
+  * HippOS: as the emulator "xenia-netplay", through a launcher HippOS loads
+    from /userdata/emulators/xenia-netplay/hippos/launcher/ (linked to
+    integration/hippos/launcher/). It runs Netplay through HippOS's own Xenia
+    Canary launcher script (same Wine setup as Canary). It can also be started
+    straight from the app (game page > Play with Xenia Netplay now).
     It lives in /userdata/emulators/xenia-netplay like HippOS's emulators.
     HippOS's updater only prunes folders there that end in ".new" or carry
     its own ".hippos-sha256" stamp, so we never use either.
@@ -72,6 +75,29 @@ def _migrate_legacy() -> None:
     shutil.move(str(old / ".xm-installed"), str(n.marker))
     shutil.rmtree(old, ignore_errors=True)
     _link_home(n)
+    link_hippos_launcher()
+
+
+LAUNCHER_NAME = "xenia_manager_netplay_launcher.py"
+
+
+def hippos_launcher_link() -> Path:
+    """Where HippOS looks for this emulator's launcher:
+    /userdata/emulators/xenia-netplay/hippos/launcher/ (= /opt/emulators/...)."""
+    return _paths().root / "hippos" / "launcher" / LAUNCHER_NAME
+
+
+def link_hippos_launcher() -> bool:
+    """Register Netplay with HippOS's emulatorlauncher (HippOS only)."""
+    if P.detect_os() != "hippos" or not _paths().marker.exists():
+        return False
+    src = P.APP_DIR / "integration" / "hippos" / "launcher" / LAUNCHER_NAME
+    link = hippos_launcher_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(src)
+    return True
 
 
 def _link_home(n: P.NetplayPaths) -> None:
@@ -188,6 +214,7 @@ def install(channel: str = "stable", progress=None) -> str:
     new.rename(n.program)
     _link_home(n)
     n.marker.write_text(json.dumps({"version": tag, "channel": channel, "installed": int(time.time())}))
+    link_hippos_launcher()
     return tag
 
 
@@ -201,7 +228,7 @@ def uninstall() -> None:
             prof.emulator = None
             profiles.save(prof)
             if prof.rom:
-                profiles.set_batocera_emulator(Path(prof.rom).name, None)
+                profiles.set_game_emulator(Path(prof.rom).name, None)
 
 
 def download_patches(progress=None) -> int:

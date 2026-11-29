@@ -85,6 +85,7 @@ installer adds a service, `xenia_manager`, which links everything into place on
 | `/userdata/Desktop/xenia-manager.desktop` | Big Screen mode in Desktop Shortcuts (HippOS) |
 | `/userdata/system/.local/share/applications/xenia-manager*.desktop` | F1 / desktop menu entries |
 | `/userdata/system/.local/lib/python3.X/site-packages/xenia_manager_netplay*` | registers the `xenia-netplay` emulator with batocera-launch |
+| `/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py` | registers the `xenia-netplay` emulator with HippOS (once Netplay is installed) |
 
 On HippOS the service also runs the launch watcher. Keep it enabled
 (Batocera: **Main menu → System settings → Services**; HippOS: `hippos-services`).
@@ -147,12 +148,25 @@ Xenia builds, and game profiles, patches and the arcade unlock apply to it too.
   batocera-launch plugin reuses Batocera's own Xenia Wine bottle (wine-proton,
   vcrun2022, DXVK), controller setup, hotkeys and game-start hooks, then starts
   Netplay instead. Pick it per game (game page → **Xenia build**) or for every
-  game (**Use Netplay for every Xbox 360 game**). EmulationStation's own
-  emulator menu doesn't list it, because that list comes from the read-only system
-  file, so choose it in Xenia Manager.
-* **HippOS:** start Netplay games from Xenia Manager (game page → **Play with
-  Xenia Netplay**). They run through HippOS's own Xenia Canary launcher, so Netplay
-  gets the same Wine setup (wine-proton, DXVK/VKD3D) as Canary.
+  game (**Use Netplay for every Xbox 360 game**).
+
+On both systems EmulationStation's own emulator menu doesn't list Netplay (that list
+comes from a read-only system file), so choose it in Xenia Manager.
+
+### Choosing a Xenia build per game
+
+A game's page has **Xenia build**: System default, Xenia Canary, Xenia Edge (and
+Xenia on Batocera), plus Xenia Netplay once installed. Only builds your system has
+are offered. It writes `xbox360["<game file>"].emulator` / `.core` to
+`batocera.conf` or `hippos.conf`, the same keys EmulationStation uses, so a choice
+made in EmulationStation shows up here too. On HippOS the system default is Xenia Edge.
+* **HippOS:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`, too.
+  HippOS loads emulator launchers from `/userdata/emulators/*/hippos/launcher/`, so
+  Xenia Manager links one there. It lets HippOS write its own Xenia settings for the
+  game, adds the game's profile, and runs Netplay through HippOS's Xenia Canary
+  launcher script (same wine-proton / DXVK / VKD3D setup as Canary). Pick it per game
+  (game page → **Xenia build**) or for every game, then start games from
+  EmulationStation. **Play with Xenia Netplay now** on the game page also works.
 
 Removing Netplay (or uninstalling Xenia Manager) switches any game set to Netplay
 back to the system default.
@@ -236,7 +250,7 @@ Pure Python 3.11+, with pygame for the UI. Run the tests from the repo root:
 ```bash
 python3 tests/test_core.py
 python3 tests/test_v12.py        # Netplay plugin (stand-in batocera-launch), GPD, online data
-python3 tests/test_hippos.py     # HippOS paths and Netplay launch
+python3 tests/test_hippos.py     # HippOS paths, hippos.conf, Netplay launcher (stand-in emulatorlauncher)
 python3 tests/test_ui_smoke.py   # uses a stand-in pygame, no display needed
 ```
 

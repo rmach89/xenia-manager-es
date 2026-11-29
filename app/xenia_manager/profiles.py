@@ -97,14 +97,28 @@ def license_label(value: Optional[int]) -> str:
     return next((lbl for lbl, v in ARCADE_CHOICES if v == value), str(value))
 
 
-EMULATOR_CHOICES = [("System default", None), ("Xenia Canary", "xenia-canary"),
-                    ("Xenia", "xenia"), ("Xenia Edge", "xenia-edge"), ("Xenia Netplay", "xenia-netplay")]
+EMULATOR_LABELS = {"xenia-canary": "Xenia Canary", "xenia": "Xenia", "xenia-edge": "Xenia Edge",
+                   "xenia-netplay": "Xenia Netplay"}
+# kept for older callers; the real list depends on the OS (emulator_choices)
+EMULATOR_CHOICES = [("System default", None)] + [(lbl, key) for key, lbl in EMULATOR_LABELS.items()]
 
 
 def emulator_choices() -> list[tuple[str, Optional[str]]]:
-    """Builds the user can pick: Netplay only once it's installed."""
-    netplay_ready = P.netplay_paths().marker.exists()
-    return [c for c in EMULATOR_CHOICES if c[1] != "xenia-netplay" or netplay_ready]
+    """Xenia builds the user can pick for a game on this OS: the ones the
+    system actually has, plus Netplay once it's installed."""
+    out: list[tuple[str, Optional[str]]] = [(f"System default ({EMULATOR_LABELS.get(_system_default(), '?')})"
+                                             if _system_default() else "System default", None)]
+    for v in P.variants():
+        if v.key == "xenia-netplay":
+            if P.netplay_paths().marker.exists():
+                out.append((EMULATOR_LABELS[v.key], v.key))
+        elif v.installed or P.detect_os() == "unknown":
+            out.append((EMULATOR_LABELS.get(v.key, v.label), v.key))
+    return out
+
+
+def _system_default() -> Optional[str]:
+    return {"hippos": "xenia-edge", "batocera": "xenia-canary"}.get(P.detect_os())
 
 
 def _file(key: str) -> Path:
@@ -179,49 +193,76 @@ def export_profile(key: str, dest_dir: Path = P.EXPORT_DIR) -> Path:
     return out
 
 
-# ---- Batocera per-game emulator choice (batocera.conf) -----------------------
+# ---- per-game / system-wide Xenia build (batocera.conf or hippos.conf) ----------
+# Both systems read the same keys:  xbox360["<rom file>"].emulator / .core
+# and xbox360.emulator / .core; only the file and the core names differ.
 
 BATOCERA_CONF = P.HOME / "batocera.conf"
-_EMU_TO_CORE = {"xenia-canary": ("xenia-canary", "xenia-canary"), "xenia": ("xenia", "xenia"),
-                "xenia-edge": ("xenia-edge", "xenia-edge"), "xenia-netplay": ("xenia-netplay", "xenia-netplay")}
+HIPPOS_CONF = P.HOME / "hippos.conf"
+_CORES = {
+    "batocera": {"xenia-canary": "xenia-canary", "xenia": "xenia", "xenia-edge": "xenia-edge",
+                 "xenia-netplay": "xenia-netplay"},
+    "hippos": {"xenia-canary": "xenia_canary", "xenia-edge": "xenia_edge", "xenia-netplay": "xenia_netplay"},
+}
 
 
-def set_batocera_emulator(rom_name: str, emulator: Optional[str]) -> bool:
-    """Write xbox360["<rom>"].emulator/.core so ES launches the chosen build."""
-    if P.detect_os() != "batocera" or not BATOCERA_CONF.is_file():
+def _conf_file() -> Optional[Path]:
+    os_name = P.detect_os()
+    if os_name == "batocera":
+        return BATOCERA_CONF if BATOCERA_CONF.is_file() else None
+    if os_name == "hippos":
+        return HIPPOS_CONF          # HippOS creates it on demand; so do we
+    return None
+
+
+def game_conf_name(rom_name: str) -> str:
+    """Name HippOS/Batocera use in xbox360["..."] keys (HippOS drops '=' and '#')."""
+    return rom_name.replace("=", "").replace("#", "") if P.detect_os() == "hippos" else rom_name
+
+
+def _set_keys(prefix: str, emulator: Optional[str]) -> bool:
+    conf = _conf_file()
+    if conf is None:
         return False
-    prefix = f'xbox360["{rom_name}"].'
-    lines = BATOCERA_CONF.read_text(encoding="utf-8", errors="replace").splitlines()
-    kept = [ln for ln in lines
-            if not (ln.startswith(prefix + "emulator=") or ln.startswith(prefix + "core="))]
-    if emulator in _EMU_TO_CORE:
-        emu, core = _EMU_TO_CORE[emulator]
-        kept += [f"{prefix}emulator={emu}", f"{prefix}core={core}"]
+    lines = conf.read_text(encoding="utf-8", errors="replace").splitlines() if conf.is_file() else []
+    kept = [ln for ln in lines if not ln.startswith((prefix + "emulator=", prefix + "core="))]
+    core = _CORES.get(P.detect_os(), {}).get(emulator or "")
+    if emulator and core:
+        kept += [f"{prefix}emulator={emulator}", f"{prefix}core={core}"]
     if kept != lines:
-        BATOCERA_CONF.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        conf.parent.mkdir(parents=True, exist_ok=True)
+        conf.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
     return True
 
 
-def get_system_emulator() -> Optional[str]:
-    if not BATOCERA_CONF.is_file():
+def set_game_emulator(rom_name: str, emulator: Optional[str]) -> bool:
+    """Make EmulationStation start this game with the chosen Xenia build."""
+    return _set_keys(f'xbox360["{game_conf_name(rom_name)}"].', emulator)
+
+
+set_batocera_emulator = set_game_emulator   # name used before 1.2.4
+
+
+def get_game_emulator(rom_name: str) -> Optional[str]:
+    return _get_key(f'xbox360["{game_conf_name(rom_name)}"].emulator')
+
+
+def _get_key(key: str) -> Optional[str]:
+    conf = _conf_file()
+    if conf is None or not conf.is_file():
         return None
-    for ln in BATOCERA_CONF.read_text(encoding="utf-8", errors="replace").splitlines():
-        if ln.startswith("xbox360.emulator="):
+    for ln in conf.read_text(encoding="utf-8", errors="replace").splitlines():
+        if ln.startswith(key + "="):
             return ln.split("=", 1)[1].strip() or None
     return None
 
 
+def get_system_emulator() -> Optional[str]:
+    return _get_key("xbox360.emulator")
+
+
 def set_system_emulator(emulator: Optional[str], only_if: Optional[str] = None) -> bool:
     """Default Xenia build for every Xbox 360 game (xbox360.emulator / .core)."""
-    if P.detect_os() != "batocera" or not BATOCERA_CONF.is_file():
-        return False
     if only_if is not None and get_system_emulator() != only_if:
         return False
-    lines = BATOCERA_CONF.read_text(encoding="utf-8", errors="replace").splitlines()
-    kept = [ln for ln in lines if not ln.startswith(("xbox360.emulator=", "xbox360.core="))]
-    if emulator in _EMU_TO_CORE:
-        emu, core = _EMU_TO_CORE[emulator]
-        kept += [f"xbox360.emulator={emu}", f"xbox360.core={core}"]
-    if kept != lines:
-        BATOCERA_CONF.write_text("\n".join(kept) + "\n", encoding="utf-8")
-    return True
+    return _set_keys("xbox360.", emulator)

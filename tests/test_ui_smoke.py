@@ -40,6 +40,7 @@ v = P.variant("xenia-canary")
 v.toml.parent.mkdir(parents=True)
 tomlio.save(v.toml, {"GPU": {"vsync": True, "framerate_limit": 0, "scale": 1.0}, "General": {"apply_patches": False}})
 (P.HOME / "batocera.conf").write_text("xbox360.emulator=xenia\n")
+P.Variant.installed = property(lambda self: True)   # pretend the system ships every Xenia build
 tc.make_stfs(P.ROMS_DIR / "xbla" / "PKG", "58410B00", 0x000D0000, "Arcade")
 (P.ROMS_DIR / "Arcade.xbox360").write_text("xbla/PKG\n")
 from xenia_manager import updater  # noqa: E402

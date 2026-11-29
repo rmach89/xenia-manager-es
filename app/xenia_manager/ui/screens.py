@@ -259,23 +259,32 @@ class GameScreen(Screen):
             if nps:
                 self.items.append(Item("Netplay compatibility", value=lambda: nps,
                                        hint="From the Xenia Netplay compatibility list."))
-        if netplay.installed() and P.detect_os() != "batocera":
-            self.items.append(Item("Play with Xenia Netplay", lambda: app.run_external(lambda: netplay.launch(g.path)),
-                                   hint="Starts this game in Xenia Netplay (under Wine)."))
-        if P.detect_os() == "batocera":
+        if P.detect_os() in ("batocera", "hippos"):
             choices = profiles.emulator_choices()
 
+            def current() -> Optional[str]:
+                # the conf file is the truth: the choice may also be made in EmulationStation
+                return profiles.get_game_emulator(g.rom_name)
+
             def cycle(step: int) -> None:
+                cur = current()
+                idx = next((i for i, c in enumerate(choices) if c[1] == cur), 0)
+                new = choices[(idx + step) % len(choices)][1]
+                profiles.set_game_emulator(g.rom_name, new)
                 p = profiles.load(g.key)
-                idx = next((i for i, c in enumerate(choices) if c[1] == p.emulator), 0)
-                p.emulator = choices[(idx + step) % len(choices)][1]
-                p.name, p.rom = g.name, g.path
+                p.emulator, p.name, p.rom = new, g.name, g.path
                 profiles.save(p)
-                profiles.set_batocera_emulator(g.rom_name, p.emulator)
+
+            def label() -> str:
+                cur = current()
+                return next((c[0] for c in choices if c[1] == cur),
+                            profiles.EMULATOR_LABELS.get(cur or "", cur or choices[0][0]))
             self.items.append(Item(
-                "Xenia build", left=lambda: cycle(-1), right=lambda: cycle(1),
-                value=lambda: next((c[0] for c in choices if c[1] == profiles.load(g.key).emulator), "System default"),
-                hint="Which Xenia EmulationStation uses for this game."))
+                "Xenia build", left=lambda: cycle(-1), right=lambda: cycle(1), value=label,
+                hint="Which Xenia EmulationStation starts this game with."))
+        if netplay.installed() and P.detect_os() == "hippos":
+            self.items.append(Item("Play with Xenia Netplay now", lambda: app.run_external(lambda: netplay.launch(g.path)),
+                                   hint="Starts this game in Xenia Netplay straight away."))
         if not prof.is_empty:
             self.items.append(Item("Reset this game's profile", lambda: app.confirm(
                 "Reset profile", f"Remove all custom settings and patch choices for {g.name}?", self._reset)))
@@ -311,7 +320,7 @@ class GameScreen(Screen):
 
     def _reset(self) -> None:
         if profiles.load(self.game.key).emulator:
-            profiles.set_batocera_emulator(self.game.rom_name, None)
+            profiles.set_game_emulator(self.game.rom_name, None)
         profiles.delete(self.game.key)
         self.app.toast("Profile reset")
 
@@ -745,7 +754,7 @@ class NetplayScreen(Screen):
     def build(self) -> None:
         app = self.app
         inf = netplay.info()
-        bato = P.detect_os() == "batocera"
+        os_label = P.os_label()
         self.subtitle = ("AdrianCassar's Xenia Canary fork with online play. Runs under Wine; "
                          "shares saves, DLC and updates with your other Xenia builds.")
         self.items = [Item("Installed version", value=lambda: f"{inf['version']} ({inf.get('channel', 'stable')})"
@@ -759,18 +768,14 @@ class NetplayScreen(Screen):
             self.items.append(Item("Download Netplay patches", lambda: app.task(
                 "Downloading Netplay patches", lambda report: netplay.download_patches(),
                 lambda n: app.message("Netplay patches", f"{n} patch files ready. Pick them under a game's Patches."))))
-            if bato:
-                self.items += [
-                    Item("Batocera", header=True),
-                    Item("Use Netplay for every Xbox 360 game", self._toggle_default,
-                         value=lambda: "On" if profiles.get_system_emulator() == "xenia-netplay" else "Off",
-                         hint="Or choose it per game: game page > Xenia build."),
-                    Item("Emulator link", self._relink, value=_plugin_state,
-                         hint="The xenia_manager service links Netplay into Batocera. Select to re-link now."),
-                ]
-            else:
-                self.items.append(Item("Start Netplay games from their game page", enabled=False,
-                                       hint="Games > pick a game > Play with Xenia Netplay."))
+            self.items += [
+                Item(os_label, header=True),
+                Item("Use Netplay for every Xbox 360 game", self._toggle_default,
+                     value=lambda: "On" if profiles.get_system_emulator() == "xenia-netplay" else "Off",
+                     hint="Or choose it per game: game page > Xenia build."),
+                Item("Emulator link", self._relink, value=_plugin_state,
+                     hint=f"Registers Netplay as an emulator with {os_label}. Select to re-link now."),
+            ]
             self.items.append(Item("Remove Xenia Netplay", lambda: app.confirm(
                 "Remove Netplay", "Delete Xenia Netplay? Your saves, DLC and updates are kept.",
                 self._remove, "Remove")))
@@ -780,13 +785,10 @@ class NetplayScreen(Screen):
             return netplay.install(channel, lambda d, t: report(d / t if t else -1, f"Downloaded {d // (1024 * 1024)} MB"))
 
         def done(tag):
-            if P.detect_os() == "batocera":
-                _run_service("start")
-                msg = (f"Xenia Netplay {tag} is installed. Choose it per game (game page > Xenia build) "
-                       "or for every game on this screen.")
-            else:
-                msg = f"Xenia Netplay {tag} is installed. Start games with it from their game page."
-            self.app.message("Netplay installed", msg)
+            _run_service("start")
+            self.app.message("Netplay installed",
+                             f"Xenia Netplay {tag} is installed. Choose it per game (game page > Xenia build) "
+                             "or for every game on this screen, then start games from EmulationStation as usual.")
         self.app.task("Installing Xenia Netplay", work, done)
 
     def _toggle_default(self) -> None:
@@ -811,6 +813,8 @@ class NetplayScreen(Screen):
 
 
 def _plugin_state() -> str:
+    if P.detect_os() == "hippos":
+        return "Linked" if netplay.hippos_launcher_link().exists() else "Not linked"
     import site
     try:
         user_site = Path(site.getusersitepackages())
