@@ -88,7 +88,31 @@ def read_stfs(path: Path) -> Optional[StfsInfo]:
     )
 
 
-def _xex_title_id(header: bytes) -> Optional[str]:
+@dataclass
+class ExecInfo:
+    """The XEX execution info (xex2_opt_execution_info); GoD packages carry
+    the same block in their header at 0x354."""
+    title_id: str
+    media_id: str
+    version: int
+    disc_number: int
+    disc_count: int
+
+    @property
+    def version_text(self) -> str:
+        """As Xenia writes it, e.g. 1.0.5.0 (major:4 minor:4 build:16 qfe:8)."""
+        v = self.version
+        return f"{v >> 28 & 0xF}.{v >> 24 & 0xF}.{v >> 8 & 0xFFFF}.{v & 0xFF}"
+
+
+def _exec_from(block: bytes) -> Optional[ExecInfo]:
+    if len(block) < 0x18:
+        return None
+    media, version, _base, title = struct.unpack_from(">IIII", block, 0)
+    return ExecInfo(f"{title:08X}", f"{media:08X}", version, block[0x12], block[0x13])
+
+
+def _xex_exec(header: bytes) -> Optional[ExecInfo]:
     if len(header) < 0x18 or header[:4] != b"XEX2":
         return None
     count = struct.unpack_from(">I", header, 0x14)[0]
@@ -98,11 +122,15 @@ def _xex_title_id(header: bytes) -> Optional[str]:
             break
         key, value = struct.unpack_from(">II", header, off)
         if key == 0x00040006:  # execution info
-            if value + 16 > len(header):
+            if value + 0x18 > len(header):
                 return None
-            title = struct.unpack_from(">I", header, value + 12)[0]
-            return f"{title:08X}"
+            return _exec_from(header[value:value + 0x18])
     return None
+
+
+def _xex_title_id(header: bytes) -> Optional[str]:
+    info = _xex_exec(header)
+    return info.title_id if info else None
 
 
 def read_xex(path: Path) -> Optional[str]:
@@ -143,6 +171,12 @@ def _xdvdfs_entries(table: bytes) -> list[tuple[str, int, int, int]]:
 
 def read_iso(path: Path) -> Optional[str]:
     """Find default.xex in an Xbox 360 disc image and return its Title ID."""
+    head = _iso_xex_header(path)
+    return _xex_title_id(head) if head else None
+
+
+def _iso_xex_header(path: Path) -> Optional[bytes]:
+    """The start of default.xex in an Xbox 360 disc image."""
     try:
         with open(path, "rb") as fh:
             for base in ISO_PARTITIONS:
@@ -156,9 +190,34 @@ def read_iso(path: Path) -> Optional[str]:
                 for name, sector, size, _attr in _xdvdfs_entries(table):
                     if name.lower() == "default.xex":
                         head = _read_at(fh, base + sector * SECTOR, min(size, 0x10000))
-                        tid = _xex_title_id(head)
-                        if tid:
-                            return tid
+                        if _xex_title_id(head):
+                            return head
+    except OSError:
+        return None
+    return None
+
+
+def exec_info(path: Path) -> Optional[ExecInfo]:
+    """Execution info (Title ID, media ID, version, disc n of m) of a game file:
+    a disc image, an extracted game, a Games on Demand package or a playlist."""
+    p = path
+    if p.suffix.lower() == ".xbox360":
+        p = resolve_playlist(p)
+    if p.is_dir() and (p / "default.xex").is_file():
+        p = p / "default.xex"
+    suffix = p.suffix.lower()
+    try:
+        if suffix == ".iso":
+            head = _iso_xex_header(p)
+            return _xex_exec(head) if head else None
+        if suffix == ".xex":
+            with open(p, "rb") as fh:
+                return _xex_exec(fh.read(0x10000))
+        if p.is_file():
+            with open(p, "rb") as fh:
+                head = fh.read(0x370)
+            if len(head) >= 0x36C and head[:4] in STFS_MAGICS:
+                return _exec_from(head[0x354:0x36C])
     except OSError:
         return None
     return None

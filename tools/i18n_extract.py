@@ -30,7 +30,7 @@ SHOWN_CALLS = {"Setting", "ValueError", "RuntimeError", "FileNotFoundError", "Pe
                "OSError", "XMError"}
 # functions in other modules that build text for the screens: all their text is shown
 SHOWN_FUNCS = {"fmt_duration", "summary", "label", "license_label", "emulator_choices", "compat_label",
-               "netplay_status", "os_label", "gamertag_label"}
+               "netplay_status", "os_label", "gamertag_label", "_game_file_label"}
 SHOWN_NAMES = {"SECTIONS", "ARCADE_CHOICES", "AUTO_CHOICES", "GAME_SORTS", "STATE_HELP",
                "EMULATOR_LABELS", "LICENSE_LABELS", "CHOICES"}
 SKIP_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "getLogger", "get_path",

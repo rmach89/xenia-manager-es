@@ -200,10 +200,14 @@ def read(dotted: str, rom_name: Optional[str], build: Optional[str] = None) -> A
     return None
 
 
-def write(dotted: str, rom_name: Optional[str], value: Any) -> bool:
+def write(dotted: str, rom_name: Optional[str], value: Any, _siblings: bool = True) -> bool:
     """Set (or with None, clear) every EmulationStation key for this setting.
     Lines are replaced in place, like EmulationStation does, so its own
-    saves keep working."""
+    saves keep working. For a game on several discs, every disc gets it."""
+    if _siblings and rom_name:
+        from . import discs
+        for other in discs.siblings(rom_name):
+            write(dotted, other, value, _siblings=False)
     conf = _conf()
     if conf is None or not links(dotted):
         return False

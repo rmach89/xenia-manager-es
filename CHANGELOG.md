@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.14.0
+- **Games on more than one disc** show as one game, with Discs on its page. Play asks which disc to start; settings, patches, updates, saves and play time are shared, and EmulationStation's options for the game are set on every disc.
+- When a game asks for the next disc, Xenia Edge lists all of its discs to pick from with the controller.
+
 ## 1.13.0
 - **Screenshots** on a game's page: see the pictures Xenia saved while you played, full size, and delete the ones you don't want.
 - **Change patch values**: X on a patch shows what it changes; pick a value to change it. Your changes are kept when you download newer patches.

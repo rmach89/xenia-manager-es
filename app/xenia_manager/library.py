@@ -10,8 +10,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from . import discs, xbox
 from . import platform as P
-from . import xbox
 
 ES_EXTENSIONS = {".iso", ".xex", ".xbox360", ".zar"}
 SKIP_DIRS = {"images", "videos", "manuals", "media", "downloaded_images", "downloaded_videos", "content"}
@@ -109,14 +109,23 @@ def scan(roms: Path = P.ROMS_DIR, force: bool = False, progress=None) -> list[Ga
             continue
         sig = f"{st.st_size}:{int(st.st_mtime)}"
         cached = cache.get(str(path))
-        if cached and cached.get("sig") == sig and "kind" in cached:
+        if cached and cached.get("sig") == sig and "kind" in cached and "disc" in cached:
             tid, kind = cached.get("title_id"), cached["kind"]
+            dinfo = {k: cached[k] for k in ("disc", "discs", "media", "ver") if k in cached}
         else:
             tid, kind = xbox.detect(path)
-        new_cache[str(path)] = {"sig": sig, "title_id": tid, "kind": kind}
+            dinfo = discs.info(path) if tid else {"disc": 0, "discs": 0, "media": "", "ver": 0}
+        new_cache[str(path)] = {"sig": sig, "title_id": tid, "kind": kind, **dinfo}
         info = meta.get(str(path.resolve()), {})
         name = info.get("name") or (path.parent.name if path.name.lower() == "default.xex" else path.stem)
         games.append(Game(str(path), name, tid, info.get("image"), kind))
+    games = discs.group(games, new_cache)
+    # remember each disc's set, for writing EmulationStation's options to every disc
+    for g in games:
+        members = [d["path"] for d in g.extra.get("discs", [])]
+        for m in members:
+            if m in new_cache:
+                new_cache[m]["set"] = members
     _save_cache(new_cache)
     games.sort(key=lambda g: g.name.lower())
     return games

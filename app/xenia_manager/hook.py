@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from . import library, patches, profiles, tomlio
+from . import discs, library, patches, profiles, tomlio
 from . import platform as P
 
 log = logging.getLogger("xenia-manager")
@@ -204,6 +204,14 @@ def apply_console_language(rom: str) -> None:
 def _handle(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float, late: bool) -> None:
     game = library.find(rom)
     key = game.key
+    if game.title_id:
+        # a game on several discs: let Edge's in-game disc picker list all of them
+        try:
+            n = discs.edge_add_discs(game.title_id, discs.set_for(rom))
+            if n:
+                log.info("discs: added %d disc(s) to Xenia Edge's list for %s", n, game.title_id)
+        except Exception as e:
+            log.warning("discs: %s", e)
     # anything to do at all? (which build starts is only known once its config is written)
     settings = profiles.effective_settings(key, arcade=game.is_arcade, rom_name=game.rom_name)
     prof = profiles.load(key)

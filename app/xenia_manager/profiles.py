@@ -477,7 +477,11 @@ def _set_keys(prefix: str, emulator: Optional[str]) -> bool:
 
 
 def set_game_emulator(rom_name: str, emulator: Optional[str]) -> bool:
-    """Make EmulationStation start this game with the chosen Xenia build."""
+    """Make EmulationStation start this game with the chosen Xenia build
+    (every disc of it, for a game on several discs)."""
+    from . import discs
+    for other in discs.siblings(rom_name):
+        _set_keys(f'xbox360["{game_conf_name(other)}"].', emulator)
     return _set_keys(f'xbox360["{game_conf_name(rom_name)}"].', emulator)
 
 

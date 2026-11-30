@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import autologin, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
+from .. import autologin, discs, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen, log, pygame
 
@@ -107,6 +107,13 @@ class Home(Screen):
 
 # English names, for a language whose own name this system can't draw yet
 _LANGUAGE_ENGLISH = {"zh-CN": "Chinese (Simplified)"}
+
+
+def _game_file_label(g: library.Game) -> str:
+    n = len(discs.of(g))
+    if n:
+        return f"Discs: {n}"
+    return g.rom_name
 
 
 def _language_name(code: str) -> str:
@@ -290,7 +297,8 @@ class GameList(Screen):
                 value=(lambda g=g, m=mark: m + ("Arcade  " if g.is_arcade else "")
                        + (onlinedata.compat_label(g.title_id) if onlinedata.compat(g.title_id)
                           else (g.title_id or "no Title ID"))),
-                hint=f"{g.rom_name}  |  {g.title_id or 'no Title ID'}  |  {playtime.fmt_duration(playtime.get(g.key)['seconds'])}"
+                hint=_game_file_label(g)
+                     + f"  |  {g.title_id or 'no Title ID'}  |  {playtime.fmt_duration(playtime.get(g.key)['seconds'])}"
                      + ("   (* = custom profile)" if mark else ""),
                 image=g.image if g.image and os.path.isfile(g.image) else None))
         if not all_games:
@@ -357,11 +365,21 @@ class WhatsNewScreen(Screen):
 
 
 # ---------------------------------------------------------------------------
+DISC_HELP = ("When the game asks for the next disc, Xenia Edge lists this game's discs to pick "
+             "from with the controller. Xenia Canary and Netplay open a file picker instead: "
+             "choose the next disc's file there.")
+
+
 class GameScreen(Screen):
     def __init__(self, app: App, game: library.Game):
         super().__init__(app)
         self.game = game
         self.title = game.name
+        if game.title_id and discs.of(game):
+            try:                                  # Edge's in-game disc picker: list every disc
+                discs.edge_add_discs(game.title_id, discs.of(game))
+            except Exception as e:
+                log.warning("discs: %s", e)
 
     def build(self) -> None:
         app, g = self.app, self.game
@@ -384,6 +402,13 @@ class GameScreen(Screen):
                                                           or profiles._system_default()) else ""),
                     hint=f"Starts {g.name} with {label} just this once, with this game's settings. "
                          "The Xenia build EmulationStation uses for it doesn't change."))
+        disc_list = discs.of(g)
+        if disc_list:
+            self.items.append(Item(
+                "Discs", lambda: app.message(f"Discs - {g.name}", "\n".join(
+                    f"{d.label}: {d.path}" for d in disc_list) + "\n\n" + DISC_HELP),
+                value=lambda: str(len(disc_list)),
+                hint="Play asks which disc to start. Settings, patches, updates and saves are shared by all discs."))
         if g.is_arcade:
             self.items.append(Item(
                 "Arcade license", left=lambda: self._cycle_license(-1), right=lambda: self._cycle_license(1),
@@ -502,15 +527,21 @@ class GameScreen(Screen):
                          "deleted from every Xenia build. They're rebuilt as you play, so the game may "
                          "stutter at first.", go, "Clear")
 
-    def _play(self, build: Optional[str] = None) -> None:
+    def _play(self, build: Optional[str] = None, rom: Optional[str] = None) -> None:
         app, g = self.app, self.game
+        disc_list = discs.of(g)
+        if rom is None and len(disc_list) > 1:
+            app.push(ChoiceScreen(app, f"Which disc? - {g.name}", [
+                (f"{d.label}  -  {d.rom_name}", (lambda d=d: self._play(build, d.path))) for d in disc_list]))
+            return
+        rom = rom or g.path
         profs = gamer.profiles()
 
         def go(xuid: Optional[str]) -> None:
-            if isinstance(app.stack[-1], ChoiceScreen):
+            while isinstance(app.stack[-1], ChoiceScreen):
                 app.pop()
             try:
-                app.run_external(lambda: play.play(g.path, xuid, build))
+                app.run_external(lambda: play.play(rom, xuid, build))
             except RuntimeError as e:
                 app.message("Can't start the game", str(e), error=True)
             app.refresh()

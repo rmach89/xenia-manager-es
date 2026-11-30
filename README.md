@@ -20,6 +20,7 @@ Xenia Edge) and doesn't install an emulator of its own.
 | Game Profiles | Per-game Xenia settings, plus defaults for all games |
 | Save Manager | Back up, restore and export saves (to a folder or USB stick) |
 | Screenshots | View and delete the screenshots Xenia saved for each game |
+| Multi-disc games | A game's discs show as one game; Play asks which disc to start |
 | Game Detection | Reads your Xbox 360 list and Title IDs from ISO, XEX, GoD/XBLA and `.xbox360` files |
 | Big Screen Mode | Fullscreen, controller-friendly UI started from EmulationStation |
 | Xbox Live Arcade unlock | Play arcade games as the full version instead of the trial |
@@ -307,6 +308,15 @@ uses a font the system already has: EmulationStation's DroidSansFallbackFull on
 Batocera, or any font fontconfig lists for Chinese. Only on a system with none
 is a small Chinese-only font downloaded once, into
 `configs/xenia-manager/fonts` (see CREDITS.md).
+
+**Games on more than one disc:** discs with the same Title ID show as one
+game. Which disc a file is comes from its executable (disc n of m), else its
+name ("Disc 2", "CD2"); a `.xbox360` playlist may also list the discs, one per
+line (the host launchers start the first). Play asks which disc to start, and
+EmulationStation's per-game options are written for every disc. When a game asks
+for the next disc, Xenia Edge shows a list of the game's discs (Xenia Manager
+adds them all to Edge's `library/<TitleID>/<version>/game.toml` once Edge has
+run the game); Canary and Netplay open a file picker instead.
 
 **Patches:** X on a patch shows its values; changed values are kept in the
 game's profile and written over a fresh copy of the patch file at each launch,
