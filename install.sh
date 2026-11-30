@@ -92,32 +92,54 @@ else
     # GitHub's archive downloads fail now and then: retry, try its second
     # address, then Python, and report the real error if all of them fail
     ERR="${TMP}/download.err"
-    ok=0
-    for u in "${URL}" "${URL2}"; do
+    : > "${ERR}"
+    # fetch URL FILE: curl, else wget, else Python; errors go to ${ERR}
+    fetch() {
+        mkdir -p "$(dirname "$2")"
         if command -v curl >/dev/null 2>&1; then
-            curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 "${u}" -o "${TMP}/src.tar.gz" 2>"${ERR}" && ok=1
-        elif command -v wget >/dev/null 2>&1; then
-            wget -q --tries=3 --timeout=20 "${u}" -O "${TMP}/src.tar.gz" 2>"${ERR}" && ok=1
+            curl -fsSL -S --retry 3 --retry-delay 2 --connect-timeout 20 "$1" -o "$2" 2>>"${ERR}" && return 0
         fi
-        [ "${ok}" -eq 1 ] && break
-    done
-    if [ "${ok}" -ne 1 ] && command -v python3 >/dev/null 2>&1; then
-        python3 - "${URL2}" "${TMP}/src.tar.gz" 2>"${ERR}" <<'PY' && ok=1
-import sys, urllib.request
+        if command -v wget >/dev/null 2>&1; then
+            wget -q --tries=3 --timeout=20 "$1" -O "$2" 2>>"${ERR}" && return 0
+        fi
+        if command -v python3 >/dev/null 2>&1; then
+            python3 -c 'import sys, urllib.request
 req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "xenia-manager-es"})
-with urllib.request.urlopen(req, timeout=60) as r, open(sys.argv[2], "wb") as f:
-    f.write(r.read())
-PY
+data = urllib.request.urlopen(req, timeout=60).read()
+open(sys.argv[2], "wb").write(data)' "$1" "$2" 2>>"${ERR}" && return 0
+        fi
+        return 1
+    }
+    SRC=""
+    # 1. the whole repository as one archive
+    for u in "${URL}" "${URL2}"; do
+        if fetch "${u}" "${TMP}/src.tar.gz" && tar -xzf "${TMP}/src.tar.gz" -C "${TMP}" 2>>"${ERR}"; then
+            SRC="$(dirname "$(find "${TMP}" -maxdepth 3 -type d -name xenia_manager -path '*/app/*' | head -n1)")"
+            SRC="$(dirname "${SRC}")"
+            [ -d "${SRC}/app/xenia_manager" ] && break
+            SRC=""
+        fi
+    done
+    # 2. file by file from raw.githubusercontent.com (where this installer came
+    #    from, so it's reachable even when github.com's archives aren't)
+    if [ -z "${SRC}" ]; then
+        warn "Couldn't download the archive; fetching the files one by one."
+        RAWBASE="https://raw.githubusercontent.com/${REPO}/${AREF}"
+        SRC="${TMP}/files"
+        if fetch "${RAWBASE}/MANIFEST.txt" "${SRC}/MANIFEST.txt"; then
+            while IFS= read -r f; do
+                [ -n "${f}" ] || continue
+                fetch "${RAWBASE}/${f}" "${SRC}/${f}" || { SRC=""; break; }
+            done < "${SRC}/MANIFEST.txt"
+        else
+            SRC=""
+        fi
     fi
-    if [ "${ok}" -ne 1 ]; then
-        reason="$(tail -n 1 "${ERR}" 2>/dev/null)"
+    if [ -z "${SRC}" ] || [ ! -d "${SRC}/app/xenia_manager" ]; then
+        reason="$(grep -v '^ *$' "${ERR}" 2>/dev/null | tail -n 1)"
         [ -n "${reason}" ] || reason="nothing could be saved in ${TMP}, free there: $(df -h "${TMP}" 2>/dev/null | awk 'NR==2{print $4}')"
-        die "Download failed: ${URL}${reason:+ (${reason})}. Check the internet connection and try again."
+        die "Download failed: ${URL} (${reason}). Check the internet connection and try again."
     fi
-    tar -xzf "${TMP}/src.tar.gz" -C "${TMP}"
-    SRC="$(dirname "$(find "${TMP}" -maxdepth 3 -type d -name xenia_manager -path '*/app/*' | head -n1)")"
-    SRC="$(dirname "${SRC}")"
-    [ -d "${SRC}/app/xenia_manager" ] || die "Downloaded archive looks wrong."
 fi
 
 # ---- program files -----------------------------------------------------------
