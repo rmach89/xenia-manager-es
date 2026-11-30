@@ -67,7 +67,18 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-TMP="$(mktemp -d)"
+# a working folder that can actually be written to: /tmp can be full (an
+# AppImage unpacks itself there while running) or missing in a container
+TMP=""
+for base in "${TMPDIR:-/tmp}" /tmp /var/tmp "${USERDATA}/system/.cache"; do
+    mkdir -p "${base}" 2>/dev/null || continue
+    t="$(mktemp -d "${base}/xm-install.XXXXXX" 2>/dev/null)" || continue
+    if head -c 1048576 /dev/zero > "${t}/.probe" 2>/dev/null; then
+        rm -f "${t}/.probe"; TMP="${t}"; break
+    fi
+    rm -rf "${t}"
+done
+[ -n "${TMP}" ] || die "No folder to work in: /tmp, /var/tmp and ${USERDATA}/system/.cache can't be written to (disk full?)."
 trap 'rm -rf "${TMP}"' EXIT
 
 if [ -n "${SCRIPT_DIR}" ] && [ -d "${SCRIPT_DIR}/app/xenia_manager" ]; then
@@ -100,6 +111,7 @@ PY
     fi
     if [ "${ok}" -ne 1 ]; then
         reason="$(tail -n 1 "${ERR}" 2>/dev/null)"
+        [ -n "${reason}" ] || reason="nothing could be saved in ${TMP}, free there: $(df -h "${TMP}" 2>/dev/null | awk 'NR==2{print $4}')"
         die "Download failed: ${URL}${reason:+ (${reason})}. Check the internet connection and try again."
     fi
     tar -xzf "${TMP}/src.tar.gz" -C "${TMP}"
