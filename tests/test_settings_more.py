@@ -137,3 +137,19 @@ g = profiles.load(profiles.GLOBAL)
 assert profiles.LICENSE_KEY not in g.settings and g.arcade_license == -1, g
 ok += 1
 print(f"all {ok} added-settings checks passed (with licence moves)")
+
+# ---- sections ----
+placed = [k for _, ks in profiles.SECTIONS for k in ks]
+assert len(placed) == len(set(placed)), "a setting is in two sections"
+assert set(placed) == {s.key for s in profiles.CATALOG}, set(s.key for s in profiles.CATALOG) ^ set(placed)
+assert [t for t, _ in profiles.sectioned()][-1] != "Other"
+scr = screens.ProfileScreen(app, profiles.GLOBAL, "All games")
+app.push(scr)
+heads = [i.label for i in scr.items if i.header]
+assert heads[:5] == ["Picture", "Performance", "Audio", "Controller", "Online play (Xenia Netplay)"], heads
+assert heads[-1].startswith("Game fixes"), heads
+# headers come before their settings, and no empty sections
+labels = [(i.header, i.label.lstrip("* ")) for i in scr.items]
+assert labels[labels.index((True, "Controller")) + 1] == (False, "Controller vibration"), labels
+ok += 4
+print(f"all {ok} added-settings checks passed (with sections)")

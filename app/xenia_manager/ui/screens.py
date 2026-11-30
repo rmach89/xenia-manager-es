@@ -550,19 +550,22 @@ class ProfileScreen(Screen):
         self.subtitle = ("Left/Right to change, X to reset. * = also in EmulationStation's "
                          "Advanced options (ES shows changes after it restarts).")
         self.items = []
-        for s in profiles.CATALOG:
-            if s.key in profiles.MAIN_SCREEN_ONLY and self.key == profiles.GLOBAL:
-                continue                         # for all games it's set on the main screen
-            options: list[tuple[str, Any]] = [("Default", None)]
-            options += [("On", True), ("Off", False)] if s.kind == "bool" else s.choices
-            shared = essync.is_shared(s.key) and (self.game is not None or self.key == profiles.GLOBAL)
-            self.items.append(Item(
-                ("* " if shared else "") + s.label,
-                left=(lambda s=s, o=options: self._cycle(s, o, -1)),
-                right=(lambda s=s, o=options: self._cycle(s, o, 1)),
-                value=(lambda s=s, o=options: self._label(s, o)),
-                options=(lambda s=s: self._set(s.key, None)),
-                hint=s.help))
+        for section, settings in profiles.sectioned():
+            shown = [s for s in settings
+                       if not (s.key in profiles.MAIN_SCREEN_ONLY and self.key == profiles.GLOBAL)]
+            if shown:
+                self.items.append(Item(section, header=True))
+            for s in shown:
+                options: list[tuple[str, Any]] = [("Default", None)]
+                options += [("On", True), ("Off", False)] if s.kind == "bool" else s.choices
+                shared = essync.is_shared(s.key) and (self.game is not None or self.key == profiles.GLOBAL)
+                self.items.append(Item(
+                    ("* " if shared else "") + s.label,
+                    left=(lambda s=s, o=options: self._cycle(s, o, -1)),
+                    right=(lambda s=s, o=options: self._cycle(s, o, 1)),
+                    value=(lambda s=s, o=options: self._label(s, o)),
+                    options=(lambda s=s: self._set(s.key, None)),
+                    hint=s.help))
         if self.title_id:
             avail = onlinedata.has_optimized(self.title_id)
             self.items.insert(0, Item(

@@ -120,6 +120,41 @@ PROTECTED = {"Storage.content_root", "Storage.storage_root", "Storage.cache_root
              "Display.fullscreen", "HID.hid"}
 
 LICENSE_KEY = "Content.license_mask"
+
+# The settings screens show the catalog in these sections, in this order.
+SECTIONS: list[tuple[str, list[str]]] = [
+    ("Picture", ["GPU.draw_resolution_scale_x+GPU.draw_resolution_scale_y", "Display.internal_display_resolution",
+                 "Display.present_letterbox", "GPU.anisotropic_override",
+                 "Display.postprocess_scaling_and_sharpening", "Display.postprocess_antialiasing"]),
+    ("Performance", ["GPU.gpu", "GPU.vsync", "GPU.framerate_limit"]),
+    ("Audio", ["APU.apu", "APU.use_new_decoder", "APU.use_dedicated_xma_thread"]),
+    ("Controller", ["HID.vibration", "HID.left_stick_deadzone_percentage",
+                    "HID.right_stick_deadzone_percentage", "HID.guide_button"]),
+    ("Online play (Xenia Netplay)", ["Live.network_mode", "Live.upnp"]),
+    ("Game", ["Content.license_mask", "Kernel.apply_title_update", "UI.show_achievement_notification",
+              "XConfig.user_language"]),
+    ("Game fixes (change only if a game needs it)", [
+        "GPU.occlusion_query", "GPU.readback_resolve", "D3D12.d3d12_readback_resolve",
+        "GPU.render_target_path_vulkan", "GPU.render_target_path_d3d12", "GPU.clear_memory_page_state",
+        "GPU.gpu_allow_invalid_fetch_constants", "Memory.protect_zero", "Storage.mount_cache",
+        "Storage.mount_scratch"]),
+]
+
+
+def sectioned() -> list[tuple[str, list["Setting"]]]:
+    """The catalog grouped for the settings screens; anything not placed
+    above goes in a final "Other" section so nothing is ever hidden."""
+    by_key = {s.key: s for s in CATALOG}
+    out, placed = [], set()
+    for title, keys in SECTIONS:
+        items = [by_key[k] for k in keys if k in by_key]
+        placed |= {s.key for s in items}
+        if items:
+            out.append((title, items))
+    rest = [s for s in CATALOG if s.key not in placed]
+    if rest:
+        out.append(("Other", rest))
+    return out
 # Settings kept off "Settings for all games": the arcade licence for every
 # arcade game is set on the main screen ("Xbox Live Arcade games"); a game's
 # own page can still change it for that game (shared with EmulationStation).
