@@ -142,6 +142,8 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
         log.warning("settings migration failed: %s", e)
     from .sharedcontent import unify_quietly
     unify_quietly()
+    from .autologin import apply_quietly as autologin_quietly
+    autologin_quietly()
     lock = P.RUN_DIR / f"{launcher_pid}.lock"
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -290,6 +292,8 @@ def watch_forever() -> None:
         # ones started on their own (file manager, desktop) without this app
         if time.time() >= next_share:
             unify_quietly()
+            from .autologin import apply_quietly as autologin_quietly
+            autologin_quietly()
             next_share = time.time() + 15
         try:
             current = find_launches()

@@ -247,6 +247,10 @@ made in EmulationStation shows up here too. On HippOS the system default is Xeni
   Xenia show up too, with their gamertag, gamerscore and per-game achievements.
   Backup (profile only, or profile with all its saves), export to USB and
   import. Profiles are looked for in every content folder a Xenia build uses.
+  **Sign in automatically as player 1** (on a profile's page) makes every Xenia
+  build sign that profile in when it starts, including builds started on their
+  own such as the Canary AppImage. With only one profile, it's signed in
+  without asking. Signing in to another profile inside Xenia is kept.
   From a terminal: `xenia-manager gamer-profiles` and
   `xenia-manager gamer-profiles create "Gamertag"`.
 * **Optimized settings:** a game's **Game settings → Apply community optimized

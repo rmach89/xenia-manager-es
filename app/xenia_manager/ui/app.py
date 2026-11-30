@@ -18,6 +18,8 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
         logging.getLogger("xenia-manager").exception("settings migration failed")
     from ..sharedcontent import unify_quietly
     moved = unify_quietly()
+    from ..autologin import apply_quietly as autologin_quietly
+    autologin_quietly()
     from .core import App
     from .screens import Home, UninstallScreen, background_update_check, scan_task
 

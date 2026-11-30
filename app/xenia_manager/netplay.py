@@ -366,6 +366,10 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool =
             pass
     for k, v in base_settings().items():
         tomlio.set_path(data, k, v)
+    # the profile chosen to sign in automatically (the Canary base may carry an empty one)
+    from . import autologin
+    if autologin.target() and not str(tomlio.get_path(data, autologin.KEY, "") or ""):
+        tomlio.set_path(data, autologin.KEY, autologin.target())
     game = library.find(rom)
     # Netplay's launchers read EmulationStation's options for the build they
     # build on (Edge on Batocera, Canary on HippOS); leave those to them.

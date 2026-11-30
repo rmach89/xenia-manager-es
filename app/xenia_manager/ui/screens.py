@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import __version__, content, essync, gamer, library, netplay, onlinedata, patches, playtime, profiles, saves, tomlio, xbox
+from .. import autologin, __version__, content, essync, gamer, library, netplay, onlinedata, patches, playtime, profiles, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen
 
@@ -947,7 +947,9 @@ class GamerProfilesScreen(Screen):
         for p in profs:
             gs, total = p.gamerscore()
             self.items.append(Item(p.label, (lambda p=p: app.push(GamerProfileScreen(app, p))),
-                                   value=(lambda gs=gs, t=total, n=len(p.titles()): f"{gs} / {t} G  |  {n} game(s)"),
+                                   value=(lambda gs=gs, t=total, n=len(p.titles()), x=p.xuid:
+                                          ("Player 1  |  " if autologin.target() == x else "")
+                                          + f"{gs} / {t} G  |  {n} game(s)"),
                                    hint=f"Profile ID {p.xuid}  |  {p.path.parents[3]}"))
         if not profs:
             self.items.append(Item("No profiles yet", enabled=False,
@@ -990,6 +992,10 @@ class GamerProfileScreen(Screen):
         gs, total = p.gamerscore()
         self.subtitle = f"Gamerscore {gs} / {total}"
         self.items = [
+            Item("Sign in automatically as player 1", self._toggle_autologin,
+                 value=lambda: "On" if autologin.target() == p.xuid else "Off",
+                 hint="Every Xenia build (Canary, Edge, Netplay, and ones started on their own) signs "
+                      "this profile in when it starts."),
             Item("Back up profile and its saves", lambda: self._backup(True)),
             Item("Back up profile only", lambda: self._backup(False)),
             Item("Export to...", lambda: app.push(ChoiceScreen(app, "Export profile to", [
@@ -1004,6 +1010,12 @@ class GamerProfileScreen(Screen):
                                    if t.last_played else "")))
         if not p.titles():
             self.items.append(Item("No games recorded yet", enabled=False))
+
+    def _toggle_autologin(self) -> None:
+        on = autologin.target() == self.profile.xuid
+        autologin.choose("" if on else self.profile.xuid)
+        self.app.toast(f"{self.profile.label} signs in automatically" if not on
+                       else "No automatic sign-in")
 
     def _backup(self, with_saves: bool) -> None:
         out = gamer.backup_profile(self.profile, include_saves=with_saves)
