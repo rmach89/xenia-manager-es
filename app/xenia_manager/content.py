@@ -154,13 +154,18 @@ def remove(item: ContentItem) -> None:
         item.path.unlink(missing_ok=True)
 
 
-def inbox(title_id: Optional[str] = None, folder: Path = P.INBOX_DIR) -> list[tuple[Path, xbox.StfsInfo]]:
-    """DLC and title update packages waiting in the drop folder."""
+def inbox(title_id: Optional[str] = None, folder: Path = P.INBOX_DIR,
+          max_depth: Optional[int] = None) -> list[tuple[Path, xbox.StfsInfo]]:
+    """DLC and title update packages waiting in the drop folder (or any
+    folder, e.g. a USB drive, searched at most `max_depth` folders down)."""
     found: list[tuple[Path, xbox.StfsInfo]] = []
     if not folder.is_dir():
         return found
+    top = len(folder.parts)
     for dirpath, dirnames, filenames in os.walk(folder):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in USB_SKIP]
+        if max_depth is not None and len(Path(dirpath).parts) - top >= max_depth:
+            dirnames[:] = []
         for f in filenames:
             p = Path(dirpath) / f
             info = xbox.read_stfs(p)
@@ -168,6 +173,16 @@ def inbox(title_id: Optional[str] = None, folder: Path = P.INBOX_DIR) -> list[tu
                 if title_id is None or info.title_id == title_id.upper():
                     found.append((p, info))
     return found
+
+
+# folders on a USB drive that never hold Xbox 360 packages worth offering
+USB_SKIP = {"System Volume Information", "$RECYCLE.BIN", "lost+found", "xenia-manager-exports"}
+
+
+def usb_packages(drive: Path, title_id: Optional[str] = None) -> list[tuple[Path, xbox.StfsInfo]]:
+    """Title updates and DLC on a USB drive (6 folders deep at most, which
+    covers Content/0000000000000000/<TitleID>/000B0000/<file> layouts)."""
+    return inbox(title_id, folder=drive, max_depth=6)
 
 
 # ---- does a title update match the installed game? --------------------------------

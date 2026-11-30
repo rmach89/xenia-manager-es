@@ -150,7 +150,7 @@ fi
 rm -rf "${APP_DIR}.new"
 mkdir -p "${APP_DIR}.new"
 cp -r "${SRC}/app/xenia_manager" "${SRC}/app/bin" "${SRC}/assets" "${APP_DIR}.new/"
-cp "${SRC}/uninstall.sh" "${SRC}/LICENSE" "${SRC}/CREDITS.md" "${SRC}/README.md" "${APP_DIR}.new/"
+cp "${SRC}/uninstall.sh" "${SRC}/LICENSE" "${SRC}/CREDITS.md" "${SRC}/README.md" "${SRC}/CHANGELOG.md" "${APP_DIR}.new/"
 cp -r "${SRC}/integration" "${APP_DIR}.new/"
 find "${APP_DIR}.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
 chmod +x "${APP_DIR}.new/bin/xenia-manager" "${APP_DIR}.new/uninstall.sh" "${APP_DIR}.new/integration/"*.sh \

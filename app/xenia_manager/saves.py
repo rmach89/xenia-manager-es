@@ -10,6 +10,7 @@ restored on any machine using the same layout.
 
 from __future__ import annotations
 
+import json
 import time
 import zipfile
 from dataclasses import dataclass
@@ -34,7 +35,44 @@ class Backup:
         note = ""
         if "-pre-restore" in self.path.name:
             note = "  (auto, before restore)"
+        elif AUTO_TAG in self.path.name:
+            note = "  (auto, before playing)"
         return f"{stamp}  {self.size // 1024} KB{note}"
+
+
+# ---- automatic backups before playing ------------------------------------------------
+AUTO_TAG = "-auto"
+AUTO_CHOICES = [("Off", 0), ("Keep last 3", 3), ("Keep last 5", 5), ("Keep last 10", 10)]
+
+
+def _auto_file() -> Path:
+    return P.DATA_DIR / "autobackup.json"
+
+
+def auto_keep() -> int:
+    """How many automatic backups to keep per game (0 = off)."""
+    try:
+        return int(json.loads(_auto_file().read_text()).get("keep", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def set_auto_keep(n: int) -> None:
+    P.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _auto_file().write_text(json.dumps({"keep": int(n)}))
+
+
+def auto_backup(title_id: Optional[str]) -> Optional[Path]:
+    """Back up a game's saves before it starts, when that's turned on; keep
+    only the newest few automatic backups (manual ones are never touched)."""
+    keep = auto_keep()
+    if not keep or not title_id or not has_saves(title_id):
+        return None
+    out = backup(title_id, AUTO_TAG)
+    autos = [b for b in backups(title_id) if AUTO_TAG in b.path.name]
+    for old in autos[keep:]:
+        old.path.unlink(missing_ok=True)
+    return out
 
 
 def save_dirs(title_id: str, root: Optional[Path] = None) -> list[Path]:
@@ -120,9 +158,6 @@ def restore(archive: Path, title_id: str) -> int:
 def export_destinations() -> list[tuple[str, Path]]:
     """The exports folder plus any mounted USB drives."""
     dests = [("Exports folder (saves/xenia-manager/exports)", P.EXPORT_DIR)]
-    media = Path("/media")
-    if media.is_dir():
-        for d in sorted(media.iterdir()):
-            if d.is_dir() and not d.name.startswith("."):
-                dests.append((f"USB: {d.name}", d / "xenia-manager-exports"))
+    for name, d in P.usb_drives():
+        dests.append((f"USB: {name}", d / "xenia-manager-exports"))
     return dests

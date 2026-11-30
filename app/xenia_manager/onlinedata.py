@@ -101,6 +101,18 @@ def compat_label(title_id: Optional[str]) -> str:
     return c.get("state", "Unknown") if c else "Not listed"
 
 
+def netplay_supported(title_id: Optional[str]) -> Optional[bool]:
+    """True when Xenia Netplay's list has this game working online, over the
+    local network or by system link; False when it doesn't; None when that
+    can't be told (no online data downloaded, or no Title ID)."""
+    if not title_id or age() is None:
+        return None
+    e = _by_id("compat-netplay").get(title_id.upper())
+    if not e:
+        return False
+    return any(str(v).lower() in ("ok", "partial") for v in (e.get("status") or {}).values() if v)
+
+
 def netplay_status(title_id: Optional[str]) -> Optional[str]:
     if not title_id:
         return None

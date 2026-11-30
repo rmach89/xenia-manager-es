@@ -341,6 +341,39 @@ def content_roots() -> list[Path]:
     return out
 
 
+# where removable drives are mounted: Batocera /media/<name>; HippOS (udisks2)
+# /run/media/<user>/<name>, or /media/<name> when shared
+USB_ROOTS = [Path("/media"), Path("/run/media")]
+
+
+def usb_drives() -> list[tuple[str, Path]]:
+    """(name, folder) for each mounted USB drive."""
+    out: list[tuple[str, Path]] = []
+    for root in USB_ROOTS:
+        try:
+            entries = sorted(root.iterdir())
+        except OSError:
+            continue
+        for d in entries:
+            if d.name.startswith(".") or not d.is_dir():
+                continue
+            # /run/media/<user>/<drive>: one level deeper
+            if root.parts[-2:] == ("run", "media"):
+                try:
+                    subs = sorted(x for x in d.iterdir() if x.is_dir() and not x.name.startswith("."))
+                except OSError:
+                    continue
+                out += [(x.name, x) for x in subs if _mounted(x)]
+            elif _mounted(d):
+                out.append((d.name, d))
+    return out
+
+
+def _mounted(path: Path) -> bool:
+    """A mounted drive (tests may point USB_ROOTS at plain folders)."""
+    return os.path.ismount(path) or os.environ.get("XM_USB_ANY_FOLDER") == "1"
+
+
 def ensure_data_dirs() -> None:
     for d in (DATA_DIR, PROFILES_DIR, DISABLED_CONTENT_DIR, PATCH_DB_DIR, RUN_DIR, LOGS_DIR):
         d.mkdir(parents=True, exist_ok=True)

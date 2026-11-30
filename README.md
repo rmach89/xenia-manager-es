@@ -279,6 +279,25 @@ overwritten: a file that exists in both places with different contents keeps
 the shared copy, and the other goes to `backups/edge-content-<date>`. A build
 that is running is left until it's closed. The background service checks this every 15 seconds, so it works without opening the app.
 
+**Playing from Xenia Manager:** a game's page has a **Play with ...** entry for
+each installed Xenia build (Canary, Edge, Netplay, Xenia). It starts the game
+through the system's own launcher, with the game's settings, just that once;
+the build EmulationStation uses for the game doesn't change. With more than
+one gamer profile, it asks who's playing. Netplay entries and settings only
+appear for games Xenia Netplay's compatibility list has.
+
+**Back up saves before playing** (main screen) keeps the last 3, 5 or 10
+automatic backups per game. **Clear shader cache** on a game's page deletes
+its compiled shaders from every build. **Install from USB drive** (main screen,
+and on each game's title update / DLC page) finds packages on a plugged-in
+drive (`/media/<drive>`, or `/run/media/<user>/<drive>` on HippOS) and copies
+them. The game list can be searched and sorted. After an update, **What's
+new** lists the changes (also on the main screen; see CHANGELOG.md).
+
+**Console language** is written where each build reads it: Edge's
+`[Console]`, and `xconfig.settings` for current Canary and Netplay (which no
+longer read `[XConfig]`), before each launch.
+
 Per-game and all-games settings include, besides graphics and audio:
 Netplay network mode (Xbox Live / system link / offline) and automatic port
 forwarding (UPnP); left and right stick deadzones; the Guide button; keep

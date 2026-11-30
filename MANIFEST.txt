@@ -1,3 +1,4 @@
+CHANGELOG.md
 CREDITS.md
 LICENSE
 README.md
@@ -16,9 +17,11 @@ app/xenia_manager/netplay.py
 app/xenia_manager/onlinedata.py
 app/xenia_manager/patches.py
 app/xenia_manager/platform.py
+app/xenia_manager/play.py
 app/xenia_manager/playtime.py
 app/xenia_manager/profiles.py
 app/xenia_manager/saves.py
+app/xenia_manager/shadercache.py
 app/xenia_manager/sharedcontent.py
 app/xenia_manager/tomlio.py
 app/xenia_manager/ui/__init__.py
@@ -26,7 +29,9 @@ app/xenia_manager/ui/app.py
 app/xenia_manager/ui/core.py
 app/xenia_manager/ui/screens.py
 app/xenia_manager/updater.py
+app/xenia_manager/whatsnew.py
 app/xenia_manager/xbox.py
+app/xenia_manager/xconfigfile.py
 assets/boxart.png
 assets/icon.png
 integration/batocera-gamestart.sh

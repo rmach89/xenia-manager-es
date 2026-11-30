@@ -151,6 +151,17 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
     except FileExistsError:
         return  # another watcher already handles this launch
     started = time.time()
+    try:
+        apply_console_language(rom)
+    except Exception as e:  # never block a launch
+        log.warning("console language failed: %s", e)
+    try:
+        from . import saves
+        made = saves.auto_backup(library.find(rom).title_id)
+        if made:
+            log.info("saves backed up before playing: %s", made)
+    except Exception as e:  # never block a launch
+        log.warning("automatic save backup failed: %s", e)
     if emulator is None:
         # not on the command line: use the same per-game / system keys the launcher reads
         try:
@@ -170,6 +181,24 @@ def handle_launch(rom: str, emulator: Optional[str], launcher_pid: int, timeout:
         log.error("launch handling failed: %s", e)
     finally:
         lock.unlink(missing_ok=True)
+
+
+def apply_console_language(rom: str) -> None:
+    """Write the game's console language into Canary's and Netplay's
+    xconfig.settings before Xenia starts and reads it."""
+    from . import xconfigfile
+    game = library.find(rom)
+    lang = profiles.console_language(game.key, game.rom_name)
+    if lang is None:
+        return
+    tomls = [v.toml for v in P.variants() if v.key in ("xenia-canary", "xenia-netplay", "xenia")]
+    tomls.append(P.netplay_paths().home / "xenia-canary-netplay.config.toml")
+    for t in dict.fromkeys(tomls):
+        try:
+            if xconfigfile.set_language(xconfigfile.path_for(t), lang):
+                log.info("console language %d set in %s", lang, xconfigfile.path_for(t))
+        except OSError as e:
+            log.warning("console language: %s", e)
 
 
 def _handle(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float, late: bool) -> None:

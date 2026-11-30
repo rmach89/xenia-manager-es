@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import autologin, __version__, content, essync, gamer, library, netplay, onlinedata, patches, playtime, profiles, saves, tomlio, xbox
+from .. import autologin, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, shadercache, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen
 
@@ -62,6 +62,9 @@ class Home(Screen):
                  hint="Title updates, DLC, patches, settings and saves for each game."),
             Item("Install from drop folder", lambda: app.push(InboxScreen(app)), value=lambda: str(waiting),
                  hint=f"Copy DLC / title update files to {P.INBOX_DIR} (network share: xbox360-content)."),
+            Item("Install from USB drive", lambda: open_usb(app),
+                 value=lambda: str(len(P.usb_drives())) if P.usb_drives() else "None",
+                 hint="Finds title updates and DLC on a plugged-in USB drive and copies them into Xenia."),
             Item("Gamer profiles", lambda: app.push(GamerProfilesScreen(app)),
                  value=lambda: str(len(gamer.profiles())),
                  hint="Achievements, gamerscore, and profile backups."),
@@ -73,6 +76,11 @@ class Home(Screen):
                  value=lambda: profiles.license_label(profiles.load(profiles.GLOBAL).arcade_license),
                  hint="Full game unlocks arcade titles that start as trials. Try All licenses if one still "
                       "says Trial. Applies to arcade games only; each game can override it."),
+            Item("Back up saves before playing", left=lambda: _cycle_autobackup(-1),
+                 right=lambda: _cycle_autobackup(1),
+                 value=lambda: dict((v, l) for l, v in saves.AUTO_CHOICES).get(saves.auto_keep(), "Off"),
+                 hint="Backs up a game's saves every time it starts, so a corrupted save is never final. "
+                      "Older automatic backups are removed; ones you make yourself are kept."),
             Item("Settings for all games", lambda: app.push(ProfileScreen(app, profiles.GLOBAL, "All games")),
                  value=lambda: _count_label(len(profiles.all_settings(profiles.GLOBAL)), "changed"),
                  hint="Defaults applied to every game. A game's own settings win over these."),
@@ -86,10 +94,19 @@ class Home(Screen):
                  value=lambda: (f"v{app.update_available} available" if getattr(app, "update_available", None)
                                 else f"v{__version__}"),
                  hint="Downloads the newest Xenia Manager from GitHub. Profiles and settings are kept."),
+            Item("What's new", lambda: app.push(WhatsNewScreen(app)),
+                 hint="What changed in each version of Xenia Manager."),
             Item("About & credits", lambda: app.push(AboutScreen(app))),
             Item("Uninstall Xenia Manager", lambda: app.push(UninstallScreen(app))),
             Item("Exit", app.quit),
         ]
+
+
+def _cycle_autobackup(step: int) -> None:
+    vals = [v for _, v in saves.AUTO_CHOICES]
+    cur = saves.auto_keep()
+    idx = vals.index(cur) if cur in vals else 0
+    saves.set_auto_keep(vals[(idx + step) % len(vals)])
 
 
 def _cycle_arcade(step: int) -> None:
@@ -163,15 +180,35 @@ def _count_label(n: int, word: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+GAME_SORTS = [("Name", "name"), ("Recently played", "recent"), ("Most played", "most")]
+
+
 class GameList(Screen):
     title = "Games"
+    # kept while the app runs, so coming back to the list keeps them
+    search: str = ""
+    sort: str = "name"
 
     def build(self) -> None:
         app = self.app
-        games = _games(app)
+        all_games = _games(app)
+        games = sort_games(filter_games(all_games, GameList.search), GameList.sort)
         custom = {p.key for p in profiles.all_profiles() if not p.is_empty}
         self.subtitle = "Pick a game. Changes apply when you start it from EmulationStation."
         self.items = []
+        if all_games:
+            self.items.append(Item(
+                "Search", self._search,
+                value=lambda: f'"{GameList.search}"  ({len(games)} of {len(all_games)})' if GameList.search else "All games",
+                options=self._clear_search,
+                hint="Find games by name. X clears the search."))
+            self.items.append(Item(
+                "Sort by", left=lambda: self._sort(-1), right=lambda: self._sort(1),
+                value=lambda: dict((v, l) for l, v in GAME_SORTS)[GameList.sort]))
+            if games:
+                self.items.append(Item("Games", header=True))
+            elif GameList.search:
+                self.items.append(Item(f'No games match "{GameList.search}"', enabled=False))
         for g in games:
             mark = "*  " if g.key in custom else ""
             self.items.append(Item(
@@ -182,9 +219,64 @@ class GameList(Screen):
                 hint=f"{g.rom_name}  |  {g.title_id or 'no Title ID'}  |  {playtime.fmt_duration(playtime.get(g.key)['seconds'])}"
                      + ("   (* = custom profile)" if mark else ""),
                 image=g.image if g.image and os.path.isfile(g.image) else None))
-        if not self.items:
+        if not all_games:
             self.items = [Item(f"No games found in {P.ROMS_DIR}", enabled=False),
                           Item("Rescan", lambda: scan_task(app, force=True))]
+
+    def _search(self) -> None:
+        def done(text: str) -> None:
+            GameList.search = text.strip()
+            self.app.refresh()
+        self.app.ask_text("Search games", "Part of a game's name.", done, value=GameList.search,
+                          max_len=30, allowed=lambda ch: ch.isprintable())
+
+    def _clear_search(self) -> None:
+        GameList.search = ""
+        self.app.refresh()
+
+    def _sort(self, step: int) -> None:
+        vals = [v for _, v in GAME_SORTS]
+        GameList.sort = vals[(vals.index(GameList.sort) + step) % len(vals)]
+        self.app.refresh()
+
+
+def filter_games(games: list, text: str) -> list:
+    """Games whose name (or file name, or Title ID) has every word typed."""
+    words = text.lower().split()
+    if not words:
+        return list(games)
+    return [g for g in games
+            if all(w in f"{g.name} {g.rom_name} {g.title_id or ''}".lower() for w in words)]
+
+
+def sort_games(games: list, how: str) -> list:
+    if how == "recent":
+        return sorted(games, key=lambda g: (-playtime.get(g.key).get("last", 0), g.name.lower()))
+    if how == "most":
+        return sorted(games, key=lambda g: (-playtime.get(g.key).get("seconds", 0), g.name.lower()))
+    return sorted(games, key=lambda g: g.name.lower())
+
+
+# ---------------------------------------------------------------------------
+class WhatsNewScreen(Screen):
+    """What changed: the versions given, or every version when opened from About."""
+    title = "What's new"
+
+    def __init__(self, app: App, versions: Optional[list] = None):
+        super().__init__(app)
+        from .. import whatsnew
+        self.versions = versions if versions is not None else whatsnew.entries()
+
+    def build(self) -> None:
+        self.subtitle = f"Xenia Manager {__version__}"
+        self.items = []
+        for v, lines in self.versions:
+            self.items.append(Item(v, header=True))
+            for ln in lines:
+                head, _, rest = ln.partition(": ") if ": " in ln[:60] else (ln, "", "")
+                self.items.append(Item(head.rstrip("."), hint=rest or ln))
+        if not self.items:
+            self.items.append(Item("No change notes found", enabled=False))
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +299,14 @@ class GameScreen(Screen):
         self.subtitle = f"Title ID {tid or 'unknown'}  |  {kind + '  |  ' if kind else ''}{g.rom_name}"
         no_id = "This file's Title ID could not be read, so this isn't available."
         self.items = []
+        if play.can_play():
+            for key, label in play.builds(tid):
+                self.items.append(Item(
+                    f"Play with {label}", (lambda k=key: self._play(k)),
+                    value=(lambda k=key: "Usual" if k == (play.emulator_for(g.path)
+                                                          or profiles._system_default()) else ""),
+                    hint=f"Starts {g.name} with {label} just this once, with this game's settings. "
+                         "The Xenia build EmulationStation uses for it doesn't change."))
         if g.is_arcade:
             self.items.append(Item(
                 "Arcade license", left=lambda: self._cycle_license(-1), right=lambda: self._cycle_license(1),
@@ -261,6 +361,8 @@ class GameScreen(Screen):
                                        hint="From the Xenia Netplay compatibility list."))
         if P.detect_os() in ("batocera", "hippos"):
             choices = profiles.emulator_choices()
+            if onlinedata.netplay_supported(tid) is False and profiles.get_game_emulator(g.rom_name) != "xenia-netplay":
+                choices = [c for c in choices if c[1] != "xenia-netplay"]
 
             def current() -> Optional[str]:
                 # the conf file is the truth: the choice may also be made in EmulationStation
@@ -282,12 +384,64 @@ class GameScreen(Screen):
             self.items.append(Item(
                 "Xenia build", left=lambda: cycle(-1), right=lambda: cycle(1), value=label,
                 hint="Which Xenia EmulationStation starts this game with."))
-        if netplay.installed() and P.detect_os() == "hippos":
-            self.items.append(Item("Play with Xenia Netplay now", lambda: app.run_external(lambda: netplay.launch(g.path)),
+        if tid:
+            self.items.append(Item(
+                "Clear shader cache", self._clear_shaders,
+                value=lambda: shadercache.label(shadercache.size(tid)),
+                hint="Fixes many graphics glitches after a Xenia update or a graphics setting change. "
+                     "The game takes longer to start for a while as shaders are rebuilt."))
+        online_ok = onlinedata.netplay_supported(tid) is not False
+        if netplay.installed() and P.detect_os() == "hippos" and online_ok and not play.can_play():
+            # no system launcher found: start Netplay directly
+            self.items.append(Item("Play with Xenia Netplay", lambda: app.run_external(lambda: netplay.launch(g.path)),
                                    hint="Starts this game in Xenia Netplay straight away."))
         if not prof.is_empty or profiles.all_settings(g.key, g.rom_name):
             self.items.append(Item("Reset this game's profile", lambda: app.confirm(
                 "Reset profile", f"Remove all custom settings and patch choices for {g.name}?", self._reset)))
+
+    def _clear_shaders(self) -> None:
+        from .. import sharedcontent
+        g = self.game
+        if not shadercache.files(g.title_id):
+            self.app.message("Shader cache", f"{g.name} has no shader cache yet; it's made the first "
+                                             "time the game runs.")
+            return
+        busy = [b for b in ("xenia-edge", "xenia-canary", "xenia-netplay") if sharedcontent.running_check(b)]
+        if busy:
+            self.app.message("Close Xenia first", "Xenia is running and may be using this game's shaders. "
+                                                  "Close it and try again.", error=True)
+            return
+
+        def go() -> None:
+            n = shadercache.clear(g.title_id)
+            self.app.toast(f"Shader cache cleared ({n} file{'s' if n != 1 else ''})")
+        self.app.confirm("Clear shader cache?",
+                         f"{g.name}'s compiled shaders ({shadercache.label(shadercache.size(g.title_id))}) are "
+                         "deleted from every Xenia build. They're rebuilt as you play, so the game may "
+                         "stutter at first.", go, "Clear")
+
+    def _play(self, build: Optional[str] = None) -> None:
+        app, g = self.app, self.game
+        profs = gamer.profiles()
+
+        def go(xuid: Optional[str]) -> None:
+            if isinstance(app.stack[-1], ChoiceScreen):
+                app.pop()
+            try:
+                app.run_external(lambda: play.play(g.path, xuid, build))
+            except RuntimeError as e:
+                app.message("Can't start the game", str(e), error=True)
+            app.refresh()
+
+        if len(profs) < 2:
+            go(None)                       # nothing to choose: the automatic sign-in applies
+            return
+        current = autologin.target()
+        options = [((("> " if p.xuid == current else "") + p.label
+                     + ("  (Xbox Live)" if p.live_enabled else "")), (lambda x=p.xuid: go(x)))
+                   for p in profs]
+        options.append(("No profile", lambda: go("")))
+        app.push(ChoiceScreen(app, f"Who's playing {g.name}?", options))
 
     def _compat_info(self, c) -> None:
         if not c:
@@ -382,6 +536,8 @@ class ContentScreen(Screen):
             Item("Add", header=True),
             Item("From drop folder", lambda: self._from_inbox(waiting), value=lambda: str(len(waiting)),
                  hint=f"Files waiting in {P.INBOX_DIR}"),
+            Item("From USB drive", lambda: open_usb(app, self.game.title_id),
+                 hint=f"Finds this game's {self.kind} on a plugged-in USB drive."),
             Item("Browse for a file...", lambda: app.push(FileBrowser(app, P.USERDATA, self._install_file)),
                  hint="Pick a package from your drive or a USB stick."),
         ]
@@ -450,18 +606,52 @@ def install_many(app: App, paths: list[Path], move: bool) -> None:
     app.task("Installing content", work, finished)
 
 
+def open_usb(app: App, title_id: Optional[str] = None) -> None:
+    """Pick a USB drive (if there's more than one), look for packages on it."""
+    drives = P.usb_drives()
+    if not drives:
+        app.message("No USB drive found", "Plug in a USB drive with title updates or DLC on it, "
+                                          "then try again.")
+        return
+
+    def scan(drive: tuple[str, Path]) -> None:
+        if isinstance(app.stack[-1], ChoiceScreen):
+            app.pop()
+        app.task(f"Looking on {drive[0]}",
+                 lambda report: content.usb_packages(drive[1], title_id),
+                 lambda found: app.push(InboxScreen(app, drive, found, title_id)))
+    if len(drives) == 1:
+        scan(drives[0])
+    else:
+        app.push(ChoiceScreen(app, "Which USB drive?", [(n, (lambda d=(n, p): scan(d))) for n, p in drives]))
+
+
 # ---------------------------------------------------------------------------
 class InboxScreen(Screen):
+    """Packages waiting in the drop folder, or found on a USB drive."""
     title = "Drop folder"
+
+    def __init__(self, app: App, drive: Optional[tuple[str, Path]] = None,
+                 found: Optional[list] = None, title_id: Optional[str] = None):
+        super().__init__(app)
+        self.drive, self.found, self.title_id = drive, found, title_id
+        if drive:
+            self.title = f"USB: {drive[0]}"
 
     def build(self) -> None:
         app = self.app
-        waiting = content.inbox()
-        self.subtitle = f"{P.INBOX_DIR}  -  files are moved into Xenia when installed"
+        usb = self.drive is not None
+        if usb:
+            waiting = [(p, i) for p, i in (self.found or []) if p.exists()]
+            self.subtitle = f"{self.drive[1]}  -  copied into Xenia; the drive is left as it is"
+        else:
+            waiting = content.inbox(self.title_id)
+            self.subtitle = f"{P.INBOX_DIR}  -  files are moved into Xenia when installed"
+        move = not usb
         self.items = []
         if waiting:
             self.items.append(Item(f"Install all ({len(waiting)})",
-                                   lambda: install_many(app, [p for p, _ in waiting], move=True)))
+                                   lambda: install_many(app, [p for p, _ in waiting], move=move)))
             self.items.append(Item("Packages", header=True))
         for p, info in waiting:
             kind = "Update" if info.content_type == xbox.TYPE_TU else "DLC"
@@ -471,10 +661,13 @@ class InboxScreen(Screen):
                 m = content.matches_game(p, game.path) if game else None
                 note = "  |  matches" if m is True else "  |  wrong version" if m is False else ""
             self.items.append(Item(
-                info.display_name or p.name, (lambda p=p: install_many(app, [p], move=True)),
+                info.display_name or p.name, (lambda p=p: install_many(app, [p], move=move)),
                 value=(lambda k=kind, t=info.title_id, note=note: f"{k}  |  {_game_name(app, t)}{note}"),
                 hint=str(p)))
-        if not waiting:
+        if not waiting and usb:
+            self.items.append(Item("No title updates or DLC found on this drive", enabled=False,
+                                   hint="Packages are looked for up to 6 folders deep."))
+        if not waiting and not usb:
             self.items.append(Item("Nothing waiting", enabled=False,
                                    hint=f"Copy DLC or title update files into {P.INBOX_DIR}"))
 
@@ -551,8 +744,11 @@ class ProfileScreen(Screen):
                          "Advanced options (ES shows changes after it restarts).")
         self.items = []
         for section, settings in profiles.sectioned():
+            if section.startswith("Online play") and self.key != profiles.GLOBAL \
+                    and onlinedata.netplay_supported(self.title_id) is False:
+                continue                         # Xenia Netplay doesn't list this game
             shown = [s for s in settings
-                       if not (s.key in profiles.MAIN_SCREEN_ONLY and self.key == profiles.GLOBAL)]
+                     if not (s.key in profiles.MAIN_SCREEN_ONLY and self.key == profiles.GLOBAL)]
             if shown:
                 self.items.append(Item(section, header=True))
             for s in shown:

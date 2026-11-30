@@ -361,7 +361,27 @@ def effective_settings(key: str, arcade: bool = False, build: Optional[str] = No
 BUILD_KEYS: dict[tuple[str, str], tuple[str, Callable[[Any], Any]]] = {
     ("HID.guide_button", "xenia-edge"): ("UI.guide_button", lambda v: v),
     ("GPU.readback_resolve", "xenia-edge"): ("GPU.readback_resolve", lambda v: str(v) != "none"),
+    # Edge reads the console language from [Console]; Canary and Netplay from
+    # xconfig.settings (xconfigfile.py), and older builds from [XConfig]
+    ("XConfig.user_language", "xenia-edge"): ("Console.user_language", lambda v: v),
 }
+
+
+LANGUAGE_KEY = "XConfig.user_language"
+
+
+def console_language(key: str, rom_name: Optional[str] = None, build: Optional[str] = None) -> Optional[int]:
+    """The console language for a game: its own, else the one for all games
+    (from Xenia Manager or EmulationStation's options), None for default."""
+    scopes = [(key, rom_name)] + ([(GLOBAL, None)] if key != GLOBAL else [])
+    for k, r in scopes:
+        v = get_setting(k, LANGUAGE_KEY, r, build)
+        if v is not None:
+            try:
+                return int(v)
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 def to_build(settings: dict[str, Any], build: Optional[str]) -> dict[str, Any]:

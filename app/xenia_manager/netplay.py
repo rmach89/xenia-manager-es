@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -40,6 +41,8 @@ from typing import Any, Optional
 
 from . import library, patches, profiles, tomlio
 from . import platform as P
+
+log = logging.getLogger("xenia_manager.netplay")
 
 UPSTREAM = "AdrianCassar/xenia-canary"
 BUILDS_REPO = "rmach89/xenia-manager-es"              # where our Linux builds are published
@@ -424,6 +427,15 @@ def launch(rom: str) -> int:
     from . import playtime
     cmd, env = launch_command(rom)
     game = library.find(rom)
+    from . import hook, saves
+    try:
+        hook.apply_console_language(rom)
+    except Exception as e:
+        log.warning("console language failed: %s", e)
+    try:
+        saves.auto_backup(game.title_id)
+    except Exception as e:
+        log.warning("automatic save backup failed: %s", e)
     start = time.time()
     try:
         return subprocess.call(cmd, env=env, cwd=str(_paths().home))

@@ -1,0 +1,42 @@
+# What's new in Xenia Manager
+
+## 1.11.0
+- **Play with each Xenia build** from a game's page: Play with Xenia Canary, Edge, Netplay or Xenia, just that once. EmulationStation's choice for the game doesn't change. The usual one is marked.
+- **Who's playing?** With more than one gamer profile, pick who signs in before the game starts.
+- **Back up saves before playing** (main screen): keeps the last 3, 5 or 10 automatic backups per game. Backups you make yourself are never removed.
+- **Clear shader cache** on a game's page: fixes many graphics glitches after a Xenia update or a settings change.
+- **Install from USB drive**, on the main screen and on each game's title update / DLC page. Files are copied; the drive is left as it is.
+- **Console language now works in every build.** Current Canary and Netplay keep it in xconfig.settings, and Edge in [Console]; Xenia Manager writes it where each one reads it.
+- **Search and sort the game list** by name, recently played or most played.
+- **Netplay options only show for games Xenia Netplay supports.**
+- **What's new**: this screen, after each update.
+
+## 1.10.0
+- Settings are split into sections: Picture, Performance, Audio, Controller, Online play, Game and Game fixes.
+
+## 1.9.2
+- The Xbox Live Arcade licence is back on each game's settings page, shared with EmulationStation. For all arcade games, set it on the main screen.
+
+## 1.9.0
+- New settings: Netplay network mode and automatic port forwarding, stick deadzones, Guide button, keep aspect ratio, texture sharpness, use title updates, occlusion query and readback resolve. Each is written under the name the build uses.
+
+## 1.8.0
+- Gamer profiles can be **Xbox Live-enabled** for Netplay online play, when created or from a profile's page.
+
+## 1.7.4
+- The installer and updater get through when GitHub's archive downloads fail, and say why when nothing works.
+
+## 1.7.0
+- **Sign in automatically as player 1**, in every Xenia build.
+
+## 1.6.6
+- Every Xenia build shares one content folder (updates, DLC, saves, profiles), even when started on its own. The background service keeps it that way.
+
+## 1.6.0
+- **Create gamer profiles** that every Xenia build can use, with an on-screen keyboard. Gamertags are shown.
+
+## 1.5.0
+- Title updates show whether they **match your copy of the game**, and the ones that don't can be deleted.
+
+## 1.4.0
+- Settings are shared both ways with EmulationStation's Advanced Options.
