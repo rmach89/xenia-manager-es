@@ -31,7 +31,29 @@ def installed_ref() -> str:
     return "main"
 
 
+def head_commit(ref: str, timeout: float = 15) -> Optional[str]:
+    """The commit a branch points to right now, from GitHub's API.
+
+    raw.githubusercontent.com caches a branch for about five minutes, so
+    right after a release it can still serve the old files; files fetched by
+    commit are never stale. None if the API can't be reached (rate limit,
+    offline): then the branch name is used as before.
+    """
+    if re.fullmatch(r"[0-9a-f]{40}", ref):
+        return ref
+    url = f"https://api.github.com/repos/{REPO}/commits/{ref}"
+    req = urllib.request.Request(url, headers={"User-Agent": "xenia-manager-es",
+                                               "Accept": "application/vnd.github.sha"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            sha = resp.read().decode("ascii", "replace").strip()
+    except Exception:
+        return None
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else None
+
+
 def _fetch(path: str, ref: str, timeout: float = 20) -> bytes:
+    ref = head_commit(ref) or ref
     url = RAW.format(repo=REPO, ref=ref, path=path)
     req = urllib.request.Request(url, headers={"User-Agent": "xenia-manager-es", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -59,12 +81,15 @@ def check(ref: Optional[str] = None) -> tuple[str, str, bool]:
 def update(ref: Optional[str] = None) -> str:
     """Download and run install.sh from the repository. Returns its output."""
     ref = ref or installed_ref()
-    script = _fetch("install.sh", ref, timeout=60)
+    sha = head_commit(ref)
+    script = _fetch("install.sh", sha or ref, timeout=60)
     fd, path = tempfile.mkstemp(prefix="xm-install-", suffix=".sh")
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(script)
         env = dict(os.environ, XM_REF=ref, NO_COLOR="1")
+        if sha:
+            env["XM_ARCHIVE_REF"] = sha          # download exactly that commit
         r = subprocess.run(["bash", path], capture_output=True, text=True, env=env, timeout=600)
     finally:
         os.unlink(path)

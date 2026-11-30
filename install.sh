@@ -74,8 +74,9 @@ if [ -n "${SCRIPT_DIR}" ] && [ -d "${SCRIPT_DIR}/app/xenia_manager" ]; then
     SRC="${SCRIPT_DIR}"
     say "Using local files in ${SRC}"
 else
-    URL="https://github.com/${REPO}/archive/${REF}.tar.gz"
-    URL2="https://codeload.github.com/${REPO}/tar.gz/${REF}"
+    AREF="${XM_ARCHIVE_REF:-${REF}}"    # the updater passes the exact commit
+    URL="https://github.com/${REPO}/archive/${AREF}.tar.gz"
+    URL2="https://codeload.github.com/${REPO}/tar.gz/${AREF}"
     say "Downloading ${REPO} (${REF})"
     # GitHub's archive downloads fail now and then: retry, try its second
     # address, then Python, and report the real error if all of them fail
