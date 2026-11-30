@@ -551,6 +551,8 @@ class ProfileScreen(Screen):
                          "Advanced options (ES shows changes after it restarts).")
         self.items = []
         for s in profiles.CATALOG:
+            if s.key in profiles.MAIN_SCREEN_ONLY:
+                continue                         # set from the main screen instead
             options: list[tuple[str, Any]] = [("Default", None)]
             options += [("On", True), ("Off", False)] if s.kind == "bool" else s.choices
             shared = essync.is_shared(s.key) and (self.game is not None or self.key == profiles.GLOBAL)

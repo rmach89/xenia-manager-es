@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "app"))
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "fakepygame"))
 import test_core as tc  # noqa: E402  (temp XM_USERDATA)
 
 from xenia_manager import essync, profiles  # noqa: E402
@@ -93,3 +94,28 @@ e = profiles.effective_settings(TID, build="xenia-edge", rom_name=ROM2)
 check("GPU.occlusion_query" not in e and "HID.left_stick_deadzone_percentage" not in e, e)
 
 print(f"all {ok} added-settings checks passed")
+
+# ---- the arcade licence is only on the main screen ----
+use("hippos")
+from xenia_manager.ui import core, screens  # noqa: E402
+app = core.App("XM", bigscreen=True)
+for key, title in ((profiles.GLOBAL, "All games"), (TID, "Wolfenstein")):
+    scr = screens.ProfileScreen(app, key, title)
+    app.push(scr)
+    labels = [i.label.lstrip("* ") for i in scr.items]
+    assert "Xbox Live Arcade license" not in labels and "VSync" in labels, labels
+    ok += 1
+home = screens.Home(app)
+app.push(home)
+assert any(i.label == "Xbox Live Arcade games" for i in home.items)
+ok += 1
+# a licence set under "Settings for all games" before moves to the main screen's setting
+g = profiles.load(profiles.GLOBAL)
+g.settings[profiles.LICENSE_KEY] = -1
+g.arcade_license = None
+profiles.save(g)
+profiles.fold_global_license()
+g = profiles.load(profiles.GLOBAL)
+assert profiles.LICENSE_KEY not in g.settings and g.arcade_license == -1, g
+ok += 1
+print(f"all {ok} added-settings checks passed (with licence moves)")

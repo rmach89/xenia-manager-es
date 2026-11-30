@@ -119,6 +119,21 @@ PROTECTED = {"Storage.content_root", "Storage.storage_root", "Storage.cache_root
              "Display.fullscreen", "HID.hid"}
 
 LICENSE_KEY = "Content.license_mask"
+# Settings kept off the settings screens: the arcade licence is set once, on
+# the main screen ("Xbox Live Arcade games"), for every arcade game.
+MAIN_SCREEN_ONLY = {LICENSE_KEY}
+
+
+def fold_global_license() -> None:
+    """A licence set under "Settings for all games" before 1.9.1 becomes the
+    main screen's arcade setting (unless that's already set)."""
+    glob = load(GLOBAL)
+    if LICENSE_KEY not in glob.settings:
+        return
+    value = glob.settings.pop(LICENSE_KEY)
+    if glob.arcade_license is None and value is not None:
+        glob.arcade_license = value
+    save(glob)
 # Shown for Xbox Live Arcade games. Xenia treats non-disc games as trials
 # unless license_mask grants a license; 1 is the full-game license, -1 grants
 # every license bit (needed by a few titles, can upset disc games).

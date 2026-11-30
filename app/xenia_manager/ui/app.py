@@ -16,6 +16,11 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
     except Exception:
         import logging
         logging.getLogger("xenia-manager").exception("settings migration failed")
+    try:
+        from ..profiles import fold_global_license
+        fold_global_license()
+    except Exception:
+        pass
     from ..sharedcontent import unify_quietly
     moved = unify_quietly()
     from ..autologin import apply_quietly as autologin_quietly
