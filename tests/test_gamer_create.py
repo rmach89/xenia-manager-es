@@ -134,7 +134,12 @@ check(kb.value == "Cortana")                                     # only letters,
 kb.row, kb.col = 4, 2
 press(core.ACCEPT)                                               # Done
 check(kb.closed)
-check(any(x.gamertag == "Cortana" for x in gamer.profiles()))
+choice = app.stack[-1]                                           # then: offline or Live-enabled?
+check(isinstance(choice, screens.ChoiceScreen) and len(choice.items) == 2, choice)
+check(not any(x.gamertag == "Cortana" for x in gamer.profiles()))   # nothing made yet
+app.call(choice.items[0].action)                                 # Offline profile
+check(any(x.gamertag == "Cortana" and not x.live_enabled for x in gamer.profiles()))
+check(not isinstance(app.stack[-1], screens.ChoiceScreen))
 check(app.dialog is not None and app.dialog.title == "Profile created", app.dialog and app.dialog.title)
 app.dialog = None
 app.refresh()
@@ -172,6 +177,56 @@ kb.key(app, Ev(0, "n"))
 check(kb.value == "Sgt Johnson")
 check(kb.key(app, Ev(pygame.K_LEFT)) == core.LEFT)               # arrows still move the selection
 kb.key(app, Ev(pygame.K_RETURN))
-check(any(x.gamertag == "Sgt Johnson" for x in gamer.profiles()))
+app.call(app.stack[-1].items[1].action)                          # Xbox Live-enabled
+sj = next(x for x in gamer.profiles() if x.gamertag == "Sgt Johnson")
+check(sj.live_enabled and sj.online_xuid.startswith("0009"), sj.online_xuid)
+app.dialog = None
+
+# ---- Xbox Live-enabled, as Netplay's "Convert to Xbox Live-Enabled Profile" does ----------
+import struct  # noqa: E402
+info = gamer.new_account_info("Live Test")
+on = gamer.set_account_live(info, True)
+flags, user = struct.unpack_from(">I", on, 0)[0], struct.unpack_from(">I", on, 0x30)[0]
+check(flags & 0x20000000 and gamer.account_live_enabled(on))
+check((user & 0xFF00) >> 8 == 103 and (user & 0x3E000000) >> 25 == 1, hex(user))   # US, English
+check((user & 0xF00000) >> 20 == 6)                                                  # Gold
+check(struct.unpack_from(">I", on, 0x34)[0] == 0x50524F44)                           # "PROD"
+online = struct.unpack_from(">Q", on, 0x28)[0]
+check(online >> 48 == 0x9 and online < (0x9 << 48) + (1 << 31), hex(online))
+check(gamer.account_gamertag(on) == "Live Test")                                     # rest untouched
+# an existing country/language is kept; the online ID is made once
+fr = bytearray(info)
+struct.pack_into(">I", fr, 0x30, (75 << 8) | (2 << 25))                              # some country, Japanese
+on2 = gamer.set_account_live(bytes(fr), True)
+u2 = struct.unpack_from(">I", on2, 0x30)[0]
+check((u2 & 0xFF00) >> 8 == 75 and (u2 & 0x3E000000) >> 25 == 2)
+check(gamer.set_account_live(on, True)[0x28:0x30] == on[0x28:0x30])
+# back to offline, like ConvertToOfflineProfile: flag, tier, service off; online ID kept
+off = gamer.set_account_live(on, False)
+check(not gamer.account_live_enabled(off) and (struct.unpack_from(">I", off, 0x30)[0] & 0xF00000) == 0)
+check(struct.unpack_from(">I", off, 0x34)[0] == 0 and off[0x28:0x30] == on[0x28:0x30])
+check(gamer.set_account_live(off, True)[0x28:0x30] == on[0x28:0x30])                # same ID again
+
+# on a profile, from its page
+from xenia_manager import sharedcontent  # noqa: E402
+sharedcontent.running_check = lambda b: False
+cort = next(x for x in gamer.profiles() if x.gamertag == "Cortana")
+page = screens.GamerProfileScreen(app, cort)
+app.push(page)
+live_item = next(i for i in page.items if i.label == "Xbox Live-enabled")
+check(live_item.value() == "Off")
+app.call(live_item.action)
+check(app.dialog.title == "Make this profile Xbox Live-enabled?")
+app.dialog.buttons[0][1]()
+check(live_item.value() == "On" and cort.live_enabled and cort.gamertag == "Cortana")
+app.dialog = None
+app.call(live_item.action)
+app.dialog.buttons[0][1]()
+check(live_item.value() == "Off" and not cort.live_enabled)
+app.dialog = None
+# refused while a Xenia is running (it would overwrite the account)
+sharedcontent.running_check = lambda b: b == "xenia-netplay"
+app.call(live_item.action)
+check(app.dialog.title.startswith("!") and "Netplay" in app.dialog.text and not cort.live_enabled)
 
 print(f"all {ok} gamer profile creation checks passed")

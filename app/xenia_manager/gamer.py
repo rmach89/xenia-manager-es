@@ -103,6 +103,52 @@ def new_account_info(gamertag: str) -> bytes:
     return bytes(info)
 
 
+# ---- Xbox Live-enabled profiles (X_XAMACCOUNTINFO fields, xam.h) ----------------------
+LIVE_ENABLED = 0x20000000                      # reserved_flags @0x00
+XUID_ONLINE_OFFSET = 0x28                      # u64, "09..."
+USER_FLAGS_OFFSET = 0x30                       # cached_user_flags: country, tier, language
+NETWORK_ID_OFFSET = 0x34                       # service provider
+COUNTRY_MASK, TIER_MASK, LANGUAGE_MASK = 0xFF00, 0xF00000, 0x3E000000
+TIER_NONE, TIER_GOLD = 0, 6
+PRODUCTION_NET = 0x50524F44                    # "PROD"
+COUNTRY_US, LANGUAGE_ENGLISH = 103, 1
+
+
+def account_live_enabled(info: bytes) -> bool:
+    return bool(struct.unpack_from(">I", info, 0)[0] & LIVE_ENABLED)
+
+
+def account_online_xuid(info: bytes) -> str:
+    x = struct.unpack_from(">Q", info, XUID_ONLINE_OFFSET)[0]
+    return f"{x:016X}" if x else ""
+
+
+def set_account_live(info: bytes, on: bool) -> bytes:
+    """What Xenia Netplay's "Convert to Xbox Live-Enabled Profile" (and back
+    to offline) does to the account: the Live flag, Gold, the production
+    service, and an online XUID made once and kept."""
+    b = bytearray(info)
+    flags = struct.unpack_from(">I", b, 0)[0]
+    user = struct.unpack_from(">I", b, USER_FLAGS_OFFSET)[0]
+    if on:
+        flags |= LIVE_ENABLED
+        if not (user & COUNTRY_MASK):
+            user |= (COUNTRY_US << 8) & COUNTRY_MASK
+        if not (user & LANGUAGE_MASK):
+            user |= (LANGUAGE_ENGLISH << 25) & LANGUAGE_MASK
+        user = (user & ~TIER_MASK) | ((TIER_GOLD << 20) & TIER_MASK)
+        struct.pack_into(">I", b, NETWORK_ID_OFFSET, PRODUCTION_NET)
+        if not struct.unpack_from(">Q", b, XUID_ONLINE_OFFSET)[0]:
+            struct.pack_into(">Q", b, XUID_ONLINE_OFFSET, (0x9 << 48) + secrets.randbelow(1 << 31))
+    else:
+        flags &= ~LIVE_ENABLED
+        user = (user & ~TIER_MASK) | ((TIER_NONE << 20) & TIER_MASK)
+        struct.pack_into(">I", b, NETWORK_ID_OFFSET, 0)
+    struct.pack_into(">I", b, 0, flags & 0xFFFFFFFF)
+    struct.pack_into(">I", b, USER_FLAGS_OFFSET, user & 0xFFFFFFFF)
+    return bytes(b)
+
+
 def valid_gamertag(name: str) -> bool:
     return 1 <= len(name) <= 15 and bool(GAMERTAG_RE.match(name))
 
@@ -142,6 +188,28 @@ class Profile:
         except OSError:
             return None
         return (account_gamertag(info) or None) if info else None
+
+    def account_info(self) -> Optional[bytes]:
+        try:
+            return decrypt_account((self.path / "Account").read_bytes())
+        except OSError:
+            return None
+
+    @property
+    def live_enabled(self) -> bool:
+        info = self.account_info()
+        return bool(info) and account_live_enabled(info)
+
+    @property
+    def online_xuid(self) -> str:
+        info = self.account_info()
+        return account_online_xuid(info) if info else ""
+
+    def set_live(self, on: bool) -> None:
+        info = self.account_info()
+        if info is None:
+            raise ValueError("This profile's account file can't be read.")
+        (self.path / "Account").write_bytes(encrypt_account(set_account_live(info, on)))
 
     @property
     def label(self) -> str:
@@ -276,7 +344,7 @@ def new_xuid(taken: set[str]) -> str:
             return x
 
 
-def create_profile(gamertag: str, root: Optional[Path] = None) -> Profile:
+def create_profile(gamertag: str, root: Optional[Path] = None, live: bool = False) -> Profile:
     """Make a gamer profile every Xenia build can sign in with.
 
     It goes in the shared content folder (where Canary, Edge and Netplay all
@@ -296,7 +364,10 @@ def create_profile(gamertag: str, root: Optional[Path] = None) -> Profile:
     xuid = new_xuid(taken)
     path = root / xuid / DASH / PROFILE_TYPE / xuid
     path.mkdir(parents=True)
-    (path / "Account").write_bytes(encrypt_account(new_account_info(gamertag)))
+    info = new_account_info(gamertag)
+    if live:
+        info = set_account_live(info, True)
+    (path / "Account").write_bytes(encrypt_account(info))
     return Profile(xuid, path)
 
 

@@ -950,7 +950,8 @@ class GamerProfilesScreen(Screen):
                                    value=(lambda gs=gs, t=total, n=len(p.titles()), x=p.xuid:
                                           ("Player 1  |  " if autologin.target() == x else "")
                                           + f"{gs} / {t} G  |  {n} game(s)"),
-                                   hint=f"Profile ID {p.xuid}  |  {p.path.parents[3]}"))
+                                   hint=f"Profile ID {p.xuid}" + ("  |  Xbox Live-enabled" if p.live_enabled else "")
+                                        + f"  |  {p.path.parents[3]}"))
         if not profs:
             self.items.append(Item("No profiles yet", enabled=False,
                                    hint="Create one above, or inside Xenia (Guide button)."))
@@ -961,15 +962,28 @@ class GamerProfilesScreen(Screen):
         ]
 
     def _create(self) -> None:
+        def made(name: str, live: bool) -> None:
+            self.app.pop()                                   # the offline / Live choice
+            prof = gamer.create_profile(name, live=live)
+            kind = "Xbox Live-enabled" if live else "Offline"
+            self.app.message("Profile created",
+                             f"{name} is ready ({kind.lower()}). Sign in with it from the Guide button in any "
+                             f"Xenia build; the first build to load it fills in the rest of its details.\n\n"
+                             f"Profile ID {prof.xuid}")
+
         def done(name: str) -> None:
             name = name.strip()
             if not name:
                 return
-            prof = gamer.create_profile(name)
-            self.app.message("Profile created",
-                             f"{name} is ready. Sign in with it from the Guide button in any Xenia build; "
-                             f"the first build to load it fills in the rest of its details.\n\n"
-                             f"Profile ID {prof.xuid}")
+            if not gamer.valid_gamertag(name):
+                raise ValueError("A gamertag is 1-15 letters, numbers and single spaces, "
+                                 "and starts with a letter.")
+            if any((p.gamertag or "").lower() == name.lower() for p in gamer.profiles()):
+                raise ValueError(f"There's already a profile called {name}.")
+            self.app.push(ChoiceScreen(self.app, f"{name}: what kind of profile?", [
+                ("Offline profile", lambda: made(name, False)),
+                ("Xbox Live-enabled (for Xenia Netplay online play)", lambda: made(name, True)),
+            ]))
         self.app.ask_text("Create a gamer profile",
                           "Gamertag: up to 15 letters and numbers, starting with a letter. "
                           "Single spaces are fine.", done,
@@ -996,6 +1010,11 @@ class GamerProfileScreen(Screen):
                  value=lambda: "On" if autologin.target() == p.xuid else "Off",
                  hint="Every Xenia build (Canary, Edge, Netplay, and ones started on their own) signs "
                       "this profile in when it starts."),
+            Item("Xbox Live-enabled", self._toggle_live,
+                 value=lambda: "On" if p.live_enabled else "Off",
+                 hint="Needed for online play in Xenia Netplay (its network mode set to Xbox Live). "
+                      "Same as Netplay's \"Convert to Xbox Live-Enabled Profile\". Canary and Edge "
+                      "ignore it." + (f"  Online ID {p.online_xuid}" if p.online_xuid else "")),
             Item("Back up profile and its saves", lambda: self._backup(True)),
             Item("Back up profile only", lambda: self._backup(False)),
             Item("Export to...", lambda: app.push(ChoiceScreen(app, "Export profile to", [
@@ -1010,6 +1029,33 @@ class GamerProfileScreen(Screen):
                                    if t.last_played else "")))
         if not p.titles():
             self.items.append(Item("No games recorded yet", enabled=False))
+
+    def _toggle_live(self) -> None:
+        from .. import sharedcontent
+        p = self.profile
+        busy = [v.label for v in P.variants() if v.key in ("xenia-edge", "xenia-canary", "xenia-netplay")
+                and sharedcontent.running_check(v.key)]
+        if busy:
+            self.app.message("Close Xenia first",
+                             f"{', '.join(busy)} is running and would overwrite this change when it saves "
+                             "the profile. Close it and try again.", error=True)
+            return
+        if p.live_enabled:
+            self.app.confirm("Make this profile offline?",
+                             f"{p.label} will no longer be Xbox Live-enabled, so it can't play online in "
+                             "Xenia Netplay. Its online ID is kept, so turning it back on later gives "
+                             "the same one.", lambda: self._set_live(False), "Make offline")
+        else:
+            self.app.confirm("Make this profile Xbox Live-enabled?",
+                             f"{p.label} gets an online ID and Gold membership, like Netplay's "
+                             "\"Convert to Xbox Live-Enabled Profile\". Saves and achievements are kept.\n\n"
+                             "Netplay's own conversion also writes some default game settings to the "
+                             "profile; those stay unset here, and games use their own defaults.",
+                             lambda: self._set_live(True), "Enable")
+
+    def _set_live(self, on: bool) -> None:
+        self.profile.set_live(on)
+        self.app.toast(f"{self.profile.label} is now " + ("Xbox Live-enabled" if on else "offline"))
 
     def _toggle_autologin(self) -> None:
         on = autologin.target() == self.profile.xuid

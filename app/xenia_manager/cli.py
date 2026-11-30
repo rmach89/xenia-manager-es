@@ -138,14 +138,14 @@ def _cmd_gamer(a) -> int:
         if not a.gamertag:
             raise SystemExit("create needs a gamertag")
         try:
-            p = gamer.create_profile(" ".join(a.gamertag))
+            p = gamer.create_profile(" ".join(a.gamertag), live=a.live)
         except ValueError as e:
             raise SystemExit(str(e))
         print(f"Created {p.label} ({p.xuid}) in {p.content_root}")
         return 0
     for p in gamer.profiles():
         gs, total = p.gamerscore()
-        print(f"{p.xuid}  {p.gamertag or '?':15}  {gs}/{total} G  {p.content_root}")
+        print(f"{p.xuid}  {p.gamertag or '?':15}  {gs}/{total} G  {'Live' if p.live_enabled else 'offline':7}  {p.content_root}")
     return 0
 
 
@@ -210,6 +210,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("gamer-profiles", help="list gamer profiles, or create one")
     s.add_argument("action", nargs="?", choices=["list", "create"], default="list")
     s.add_argument("gamertag", nargs="*")
+    s.add_argument("--live", action="store_true", help="create it Xbox Live-enabled (for Netplay online play)")
     s.set_defaults(fn=_cmd_gamer)
 
     s = sub.add_parser("status", help="show detected Xenia builds and paths")
