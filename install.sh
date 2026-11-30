@@ -20,9 +20,15 @@ INBOX_DIR="${USERDATA}/xbox360-content"
 PORTS_DIR="${USERDATA}/roms/ports"
 PORT_SCRIPT="Xenia Manager.sh"
 
-say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
-die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+# colours only in a terminal (the in-app updater shows this output as text)
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    C_OK=$'\033[1;32m'; C_WARN=$'\033[1;33m'; C_ERR=$'\033[1;31m'; C_OFF=$'\033[0m'
+else
+    C_OK=""; C_WARN=""; C_ERR=""; C_OFF=""
+fi
+say()  { printf '%s==>%s %s\n' "${C_OK}" "${C_OFF}" "$*"; }
+warn() { printf '%s[!]%s %s\n' "${C_WARN}" "${C_OFF}" "$*"; }
+die()  { printf '%s[x]%s %s\n' "${C_ERR}" "${C_OFF}" "$*" >&2; exit 1; }
 
 # ---- platform ----------------------------------------------------------------
 if [ -d /usr/lib/hippos ] || [ -x /usr/bin/hippos ]; then
@@ -69,13 +75,31 @@ if [ -n "${SCRIPT_DIR}" ] && [ -d "${SCRIPT_DIR}/app/xenia_manager" ]; then
     say "Using local files in ${SRC}"
 else
     URL="https://github.com/${REPO}/archive/${REF}.tar.gz"
+    URL2="https://codeload.github.com/${REPO}/tar.gz/${REF}"
     say "Downloading ${REPO} (${REF})"
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL "${URL}" -o "${TMP}/src.tar.gz" || die "Download failed: ${URL}"
-    elif command -v wget >/dev/null 2>&1; then
-        wget -q "${URL}" -O "${TMP}/src.tar.gz" || die "Download failed: ${URL}"
-    else
-        die "Neither curl nor wget is available."
+    # GitHub's archive downloads fail now and then: retry, try its second
+    # address, then Python, and report the real error if all of them fail
+    ERR="${TMP}/download.err"
+    ok=0
+    for u in "${URL}" "${URL2}"; do
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 "${u}" -o "${TMP}/src.tar.gz" 2>"${ERR}" && ok=1
+        elif command -v wget >/dev/null 2>&1; then
+            wget -q --tries=3 --timeout=20 "${u}" -O "${TMP}/src.tar.gz" 2>"${ERR}" && ok=1
+        fi
+        [ "${ok}" -eq 1 ] && break
+    done
+    if [ "${ok}" -ne 1 ] && command -v python3 >/dev/null 2>&1; then
+        python3 - "${URL2}" "${TMP}/src.tar.gz" 2>"${ERR}" <<'PY' && ok=1
+import sys, urllib.request
+req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "xenia-manager-es"})
+with urllib.request.urlopen(req, timeout=60) as r, open(sys.argv[2], "wb") as f:
+    f.write(r.read())
+PY
+    fi
+    if [ "${ok}" -ne 1 ]; then
+        reason="$(tail -n 1 "${ERR}" 2>/dev/null)"
+        die "Download failed: ${URL}${reason:+ (${reason})}. Check the internet connection and try again."
     fi
     tar -xzf "${TMP}/src.tar.gz" -C "${TMP}"
     SRC="$(dirname "$(find "${TMP}" -maxdepth 3 -type d -name xenia_manager -path '*/app/*' | head -n1)")"

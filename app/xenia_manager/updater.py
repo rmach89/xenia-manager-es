@@ -64,11 +64,11 @@ def update(ref: Optional[str] = None) -> str:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(script)
-        env = dict(os.environ, XM_REF=ref)
+        env = dict(os.environ, XM_REF=ref, NO_COLOR="1")
         r = subprocess.run(["bash", path], capture_output=True, text=True, env=env, timeout=600)
     finally:
         os.unlink(path)
-    out = (r.stdout or "") + (r.stderr or "")
+    out = re.sub(r"\x1b\[[0-9;]*m", "", (r.stdout or "") + (r.stderr or ""))
     try:
         P.LOGS_DIR.mkdir(parents=True, exist_ok=True)
         with open(P.INSTALL_LOG, "a", encoding="utf-8") as fh:
