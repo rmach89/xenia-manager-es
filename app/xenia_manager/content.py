@@ -57,6 +57,35 @@ def _describe(path: Path) -> tuple[str, int]:
     return path.name, 0
 
 
+def package_files(path: Path) -> list[tuple[str, int]]:
+    """(path inside, size in bytes) for each file in a package, or in an
+    already unpacked one (a folder). Folders end in "/" with size -1."""
+    out: list[tuple[str, int]] = []
+    if path.is_dir():
+        for dirpath, dirnames, files in os.walk(path):
+            dirnames.sort()
+            for d in dirnames:
+                out.append((os.path.relpath(os.path.join(dirpath, d), path) + "/", -1))
+            for f in files:
+                full = os.path.join(dirpath, f)
+                try:
+                    out.append((os.path.relpath(full, path), os.path.getsize(full)))
+                except OSError:
+                    continue
+        return sorted(out, key=lambda e: e[0].lower())
+    with xbox.Stfs(path) as pkg:
+        entries = pkg.entries()
+    def full(i: int, depth: int = 0) -> str:
+        e = entries[i]
+        par = e["parent"]
+        if par == 0xFFFF or par >= len(entries) or depth > 64:
+            return e["name"]
+        return full(par, depth + 1) + "/" + e["name"]
+    for i, e in enumerate(entries):
+        out.append((full(i) + ("/" if e["dir"] else ""), -1 if e["dir"] else e["size"]))
+    return sorted(out, key=lambda e: e[0].lower())
+
+
 def list_items(title_id: str, ctype: int) -> list[ContentItem]:
     items: list[ContentItem] = []
     for enabled, base in ((True, _active_dir(title_id, ctype)), (False, _disabled_dir(title_id, ctype))):

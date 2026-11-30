@@ -14,11 +14,12 @@ Xenia Edge) and doesn't install an emulator of its own.
 
 | Feature | What it does |
 |---|---|
-| DLC Manager | Install DLC packages and turn each one on or off |
+| DLC Manager | Install DLC packages, turn each one on or off and see the files inside |
 | Title Update Manager | Install, switch and remove title updates (one active at a time) |
-| Patch Manager | Download the community Xenia patches and pick them per game |
+| Patch Manager | Download the community Xenia patches, pick them per game, change their values and add your own |
 | Game Profiles | Per-game Xenia settings, plus defaults for all games |
 | Save Manager | Back up, restore and export saves (to a folder or USB stick) |
+| Screenshots | View and delete the screenshots Xenia saved for each game |
 | Game Detection | Reads your Xbox 360 list and Title IDs from ISO, XEX, GoD/XBLA and `.xbox360` files |
 | Big Screen Mode | Fullscreen, controller-friendly UI started from EmulationStation |
 | Xbox Live Arcade unlock | Play arcade games as the full version instead of the trial |
@@ -294,10 +295,25 @@ drive (`/media/<drive>`, or `/run/media/<user>/<drive>` on HippOS) and copies
 them. The game list can be searched and sorted. After an update, **What's
 new** lists the changes (also on the main screen; see CHANGELOG.md).
 
-**Languages:** English, Spanish, French, Portuguese (Brazil), Italian and
-German. Xenia Manager follows the system language (`system.language` in
-batocera.conf / hippos.conf, the one EmulationStation uses); **Language** on
-the main screen picks another. Anything not yet translated shows in English.
+**Languages:** English, Spanish, French, Portuguese (Brazil), Italian, German,
+Russian, Turkish, Croatian and Chinese (Simplified). Xenia Manager follows the
+system language (`system.language` in batocera.conf / hippos.conf, the one
+EmulationStation uses); **Language** on the main screen picks another. Anything
+not yet translated shows in English.
+
+No fonts are installed with Xenia Manager. pygame's built-in font covers every
+language except Chinese; for Chinese (and Japanese or Chinese game names) it
+uses a font the system already has: EmulationStation's DroidSansFallbackFull on
+Batocera, or any font fontconfig lists for Chinese. Only on a system with none
+is a small Chinese-only font downloaded once, into
+`configs/xenia-manager/fonts` (see CREDITS.md).
+
+**Patches:** X on a patch shows its values; changed values are kept in the
+game's profile and written over a fresh copy of the patch file at each launch,
+so downloading newer patches keeps them. Patches you add go in
+`configs/xenia-manager/patches-user/<TitleID> - My patches.patch.toml`, which
+takes the game's hash from its community patch file (Xenia only applies patches
+whose hash matches the game).
 
 The translations were written for this project and haven't all been checked
 by native speakers: corrections are very welcome. They live in

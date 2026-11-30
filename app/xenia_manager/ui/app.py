@@ -26,7 +26,7 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
     from ..autologin import apply_quietly as autologin_quietly
     autologin_quietly()
     from .core import App
-    from .screens import WhatsNewScreen, Home, UninstallScreen, background_update_check, scan_task
+    from .screens import WhatsNewScreen, Home, UninstallScreen, background_update_check, font_in_background, scan_task
 
     app = App(APP_NAME, bigscreen)
     app.games = []
@@ -37,6 +37,7 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
         P.INBOX_DIR.mkdir(parents=True, exist_ok=True)
         scan_task(app)
         background_update_check(app)
+        font_in_background(app)
         from .. import whatsnew
         if whatsnew.seen() is None:
             whatsnew.mark_seen()                    # first start: nothing to compare with

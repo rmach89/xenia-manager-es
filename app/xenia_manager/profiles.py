@@ -220,16 +220,18 @@ class Profile:
     emulator: Optional[str] = None
     rom: Optional[str] = None
     arcade_license: Optional[int] = None   # global profile only: license for every arcade game
+    # changed patch values: {file: {patch name: {address: TOML literal}}}
+    patch_values: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"key": self.key, "name": self.name, "settings": self.settings,
                 "patches": self.patches, "emulator": self.emulator, "rom": self.rom,
-                "arcade_license": self.arcade_license}
+                "arcade_license": self.arcade_license, "patch_values": self.patch_values}
 
     @property
     def is_empty(self) -> bool:
         return (not self.settings and not any(self.patches.values()) and not self.emulator
-                and self.arcade_license is None)
+                and self.arcade_license is None and not any(self.patch_values.values()))
 
 
 def load(key: str) -> Profile:
@@ -239,7 +241,7 @@ def load(key: str) -> Profile:
         return Profile(key)
     return Profile(key, data.get("name", ""), data.get("settings", {}) or {},
                    data.get("patches", {}) or {}, data.get("emulator"), data.get("rom"),
-                   data.get("arcade_license"))
+                   data.get("arcade_license"), data.get("patch_values", {}) or {})
 
 
 def save(profile: Profile) -> None:

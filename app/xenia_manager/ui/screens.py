@@ -7,9 +7,9 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import autologin, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, shadercache, saves, tomlio, xbox
+from .. import autologin, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
 from .. import platform as P
-from .core import App, Item, Screen
+from .core import App, Item, Screen, log, pygame
 
 REPO_URL = "github.com/rmach89/xenia-manager-es"
 
@@ -94,7 +94,7 @@ class Home(Screen):
                  value=lambda: (f"v{app.update_available} available" if getattr(app, "update_available", None)
                                 else f"v{__version__}"),
                  hint="Downloads the newest Xenia Manager from GitHub. Profiles and settings are kept."),
-            Item("Language", left=lambda: _cycle_language(-1), right=lambda: _cycle_language(1),
+            Item("Language", left=lambda: _cycle_language(app, -1), right=lambda: _cycle_language(app, 1),
                  value=_language_value,
                  hint="Xenia Manager's language. Automatic follows the system language set in EmulationStation."),
             Item("What's new", lambda: app.push(WhatsNewScreen(app)),
@@ -105,19 +105,75 @@ class Home(Screen):
         ]
 
 
+# English names, for a language whose own name this system can't draw yet
+_LANGUAGE_ENGLISH = {"zh-CN": "Chinese (Simplified)"}
+
+
+def _language_name(code: str) -> str:
+    from .. import i18n
+    name = i18n.LANGUAGES.get(code, code)
+    if fonts.has_cjk(name) and fonts.cjk_font() is None:
+        return _LANGUAGE_ENGLISH.get(code, code)
+    return name
+
+
 def _language_value() -> str:
     from .. import i18n
     c = i18n.chosen()
     if c == "auto":
-        return f"Automatic ({i18n.LANGUAGES.get(i18n.current(), 'English')})"
-    return i18n.LANGUAGES.get(c, c)
+        return f"Automatic ({_language_name(i18n.current())})"
+    return _language_name(c)
 
 
-def _cycle_language(step: int) -> None:
+def _cycle_language(app: App, step: int) -> None:
     from .. import i18n
     vals = ["auto"] + list(i18n.LANGUAGES)
     cur = i18n.chosen()
     i18n.choose(vals[(vals.index(cur) + step) % len(vals)])
+    ensure_language_font(app)
+
+
+def ensure_language_font(app: App) -> None:
+    """Chinese needs a CJK font. Use the system's; if it has none, fetch a
+    small one once. Then reload the fonts for the chosen language."""
+    from .. import i18n
+    if i18n.current() not in i18n.CJK_LANGUAGES or not fonts.need_download():
+        app._fonts()
+        return
+
+    def work(report):
+        report(-1.0, "Downloading a font for Chinese (only once)")
+        try:
+            fonts.download()
+            return None
+        except Exception as e:
+            log.warning("Chinese font download failed: %s", e)
+            return str(e)
+
+    def done(err) -> None:
+        app._fonts()
+        if err:
+            app.message("No font for Chinese",
+                        "This system has no font that can show Chinese, and downloading one "
+                        "didn't work. Chinese text shows as boxes until it does: check the "
+                        "network connection and choose the language again.\n\n" + err, error=True)
+    app.task("Font for Chinese", work, done)
+
+
+def font_in_background(app: App) -> None:
+    """At start-up: fetch the Chinese font quietly if the language needs it."""
+    from .. import i18n
+    if i18n.current() not in i18n.CJK_LANGUAGES or not fonts.need_download():
+        return
+    import threading
+
+    def run() -> None:
+        try:
+            fonts.download()
+            app.fonts_dirty = True
+        except Exception as e:
+            log.warning("Chinese font download failed: %s", e)
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _cycle_autobackup(step: int) -> None:
@@ -279,6 +335,7 @@ def sort_games(games: list, how: str) -> list:
 class WhatsNewScreen(Screen):
     """What changed: the versions given, or every version when opened from About."""
     title = "What's new"
+    footer = "A Read   B Back"
 
     def __init__(self, app: App, versions: Optional[list] = None):
         super().__init__(app)
@@ -293,7 +350,8 @@ class WhatsNewScreen(Screen):
             for ln in lines:
                 ln = i18n.tr(ln)                 # whole line first, then split for the list
                 head, _, rest = ln.partition(": ") if ": " in ln[:70] else (ln, "", "")
-                self.items.append(Item(head.rstrip("."), hint=rest or ln))
+                self.items.append(Item(head.rstrip("."), (lambda v=v, ln=ln: self.app.message(v, ln)),
+                                       hint=rest or ln))
         if not self.items:
             self.items.append(Item("No change notes found", enabled=False))
 
@@ -361,6 +419,11 @@ class GameScreen(Screen):
             self.items.append(Item("Achievements", lambda: app.push(AchievementsScreen(app, g)),
                                    value=lambda: ach_val, enabled=bool(ach),
                                    hint="" if ach else "Achievements appear here after you play with a profile signed in."))
+            shots = screenshots.for_game(tid)
+            self.items.append(Item("Screenshots", lambda: app.push(ScreenshotsScreen(app, g)),
+                                   value=lambda: str(len(shots)) if shots else "None yet",
+                                   enabled=bool(shots),
+                                   hint="" if shots else "Screenshots you take in Xenia show up here."))
         else:
             self.items.append(Item("Saves", enabled=False, hint=no_id))
         self.items.append(Item("Play time", value=lambda: playtime.summary(g.key),
@@ -521,7 +584,7 @@ class ContentScreen(Screen):
         waiting = [(p, i) for p, i in content.inbox(tid) if i.content_type == self.ctype]
         self.subtitle = ("One update can be on at a time. Matches = made for your copy of the game."
                          if self.ctype == xbox.TYPE_TU
-                         else "Turn DLC packs on or off.") + "  X: remove"
+                         else "Turn DLC packs on or off.") + "  X: what's inside / remove"
         self.items = [Item("Installed", header=True)]
         for it in items:
             m = self._match(it.path)
@@ -539,8 +602,12 @@ class ContentScreen(Screen):
                 value=(lambda it=it, m=m: ("On" if it.enabled else "Off")
                        + ("" if self.ctype != xbox.TYPE_TU else
                           "  |  Matches" if m is True else "  |  Wrong version" if m is False else "  |  ?")),
-                options=(lambda it=it: app.confirm("Remove", f"Delete {it.display_name}?",
-                                                   lambda: (content.remove(it), app.toast("Removed")))),
+                options=(lambda it=it: app.push(ChoiceScreen(app, it.display_name, [
+                    ("What's inside", lambda it=it: (app.pop(), app.push(PackageScreen(app, it)))),
+                    ("Remove", lambda it=it: (app.pop(), app.confirm(
+                        "Remove", f"Delete {it.display_name}?",
+                        lambda: (content.remove(it), app.toast("Removed"))))),
+                ]))),
                 hint=hint))
         if not items:
             self.items.append(Item(f"No {self.kind} installed yet", enabled=False))
@@ -599,6 +666,41 @@ class ContentScreen(Screen):
                              lambda: install_many(self.app, [path], move=False), "Install")
             return
         install_many(self.app, [path], move=False)
+
+
+def _size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+class PackageScreen(Screen):
+    """The files in a DLC or title update."""
+
+    def __init__(self, app: App, item: content.ContentItem):
+        super().__init__(app)
+        self.item = item
+        self.title = f"What's inside - {item.display_name}"
+
+    def build(self) -> None:
+        self.items = []
+        try:
+            files = content.package_files(self.item.path)
+        except (OSError, ValueError) as e:
+            self.subtitle = ""
+            self.items.append(Item("Couldn't read this package", enabled=False, hint=str(e)))
+            return
+        n_files = sum(1 for _, size in files if size >= 0)
+        total = sum(size for _, size in files if size > 0)
+        self.subtitle = f"{n_files} files, {_size(total)}  |  {self.item.path.name}"
+        for name, size in files:
+            depth = name.rstrip("/").count("/")
+            label = "    " * depth + name.rstrip("/").rsplit("/", 1)[-1] + ("/" if size < 0 else "")
+            self.items.append(Item(label, value=(lambda size=size: "" if size < 0 else _size(size)), hint=name))
+        if not files:
+            self.items.append(Item("This package is empty", enabled=False))
 
 
 def _game_for(app: App, title_id: str) -> Optional[library.Game]:
@@ -692,7 +794,93 @@ class InboxScreen(Screen):
 
 
 # ---------------------------------------------------------------------------
+class ScreenshotsScreen(Screen):
+    footer = "A View   X Delete   B Back"
+
+    def __init__(self, app: App, game: library.Game):
+        super().__init__(app)
+        self.game = game
+        self.title = f"Screenshots - {game.name}"
+
+    def build(self) -> None:
+        self.shots = screenshots.for_game(self.game.title_id)
+        self.subtitle = "Pictures taken in Xenia while playing. Newest first."
+        self.items = []
+        for n, sh in enumerate(self.shots):
+            self.items.append(Item(
+                sh.label, (lambda n=n: self.app.push(ImageViewer(self.app, self.shots, n, self._delete))),
+                value=(lambda sh=sh: sh.build), image=str(sh.path),
+                options=(lambda sh=sh: self._delete(sh)), hint=str(sh.path)))
+        if not self.shots:
+            self.items.append(Item("No screenshots for this game", enabled=False))
+
+    def _delete(self, sh: screenshots.Shot, then: Optional[Callable] = None) -> None:
+        def go() -> None:
+            screenshots.delete(sh)
+            self.app.images.pop(str(sh.path), None)
+            self.app.toast("Deleted")
+            if then:
+                then()
+        self.app.confirm("Delete screenshot", f"Delete the screenshot from {sh.label}?", go, "Delete")
+
+
+class ImageViewer(Screen):
+    """One picture, as large as the screen allows. Left/Right: previous/next."""
+    footer = "<  >  Previous / next   X Delete   B Back"
+
+    def __init__(self, app: App, shots: list, index: int, on_delete: Callable):
+        super().__init__(app)
+        self.shots, self.index, self.on_delete = list(shots), index, on_delete
+
+    def build(self) -> None:
+        self.items = []
+
+    def handle(self, action: str) -> None:
+        from .core import BACK, LEFT, OPTIONS, RIGHT, UP, DOWN, PAGE_UP, PAGE_DOWN
+        if not self.shots or action == BACK:
+            self.app.pop()
+        elif action in (LEFT, UP, PAGE_UP):
+            self.index = (self.index - 1) % len(self.shots)
+        elif action in (RIGHT, DOWN, PAGE_DOWN):
+            self.index = (self.index + 1) % len(self.shots)
+        elif action == OPTIONS:
+            self.on_delete(self.shots[self.index], self._removed)
+
+    def _removed(self) -> None:
+        self.shots.pop(self.index)
+        if not self.shots:
+            self.app.pop()
+            return
+        self.index %= len(self.shots)
+
+    def draw_screen(self) -> None:
+        from .core import DIM, TEXT
+        app = self.app
+        s = app.surf
+        W, H = s.get_size()
+        rh = app.row_h
+        s.fill((0, 0, 0))
+        if not self.shots:
+            return
+        sh = self.shots[self.index]
+        img = app._image(str(sh.path))
+        top, bottom = int(rh * 0.3), int(rh * 1.3)
+        if img:
+            iw, ih = img.get_size()
+            k = min((W - 40) / iw, (H - top - bottom) / ih)
+            scaled = pygame.transform.smoothscale(img, (max(1, int(iw * k)), max(1, int(ih * k))))
+            s.blit(scaled, ((W - scaled.get_width()) // 2, top + (H - top - bottom - scaled.get_height()) // 2))
+        else:
+            app._text(app.f_row, "This picture can't be opened", DIM, (40, H // 2))
+        app._text(app.f_small, f"{sh.label}  |  {sh.build}  |  {self.index + 1} / {len(self.shots)}",
+                  TEXT, (40, H - int(rh * 0.95)), W // 2)
+        app._text(app.f_small, self.footer, DIM, (W - 40, H - int(rh * 0.95)), right=True)
+
+
+# ---------------------------------------------------------------------------
 class PatchScreen(Screen):
+    footer = "A On/Off   X Values   B Back"
+
     def __init__(self, app: App, game: library.Game):
         super().__init__(app)
         self.game = game
@@ -705,35 +893,236 @@ class PatchScreen(Screen):
         self.subtitle = "Turn patches on or off. They're applied when the game starts (Xenia Canary / Edge)."
         self.items = []
         for pf in files:
-            self.items.append(Item(pf.title_name or pf.path.name, header=True))
+            self.items.append(Item("Your patches" if pf.is_user else (pf.title_name or pf.path.name),
+                                   header=True))
             for p in pf.patches:
+                edited = bool(prof.patch_values.get(pf.path.name, {}).get(p.name))
                 self.items.append(Item(
-                    p.name, (lambda pf=pf, p=p: self._toggle(pf, p)),
+                    p.name + ("  *" if edited else ""), (lambda pf=pf, p=p: self._toggle(pf, p)),
                     value=(lambda pf=pf, p=p: "On" if self._state(pf, p) else "Off"),
-                    hint=(p.desc or "") + (f"  (by {p.author})" if p.author else "")))
+                    options=(lambda pf=pf, p=p: app.push(PatchDetailScreen(app, g, pf.path, p.name))),
+                    hint=(p.desc or "") + (f"  (by {p.author})" if p.author else "")
+                    + ("  * values changed" if edited else "")))
         if not files:
             self.items.append(Item("No patches found for this game", enabled=False))
         self.items.append(Item("Tools", header=True))
-        if any(prof.patches.values()):
+        hashes = patches.game_hashes(g.title_id)
+        self.items.append(Item(
+            "Add your own patch", self._add, enabled=bool(hashes),
+            hint="Write your own values into the game's memory. Needs the address and value, "
+                 "e.g. from a patch shared online." if hashes else
+                 "Needs a community patch file for this game first: Xenia matches patches by the "
+                 "game's hash, which comes from that file. Try Download latest patches."))
+        if any(any(s.values()) for s in prof.patches.values()):
             self.items.append(Item("Turn all patches off", self._all_off))
-        self.items.append(Item("Download latest patches", lambda: download_patches_task(app)))
+        self.items.append(Item("Download latest patches", lambda: download_patches_task(app),
+                               hint="Your changed values and your own patches are kept."))
 
     def _state(self, pf: patches.PatchFile, p: patches.Patch) -> bool:
         sel = profiles.load(self.game.key).patches.get(pf.path.name, {})
         return sel.get(p.name, False)
 
     def _toggle(self, pf: patches.PatchFile, p: patches.Patch) -> None:
-        prof = profiles.load(self.game.key)
-        sel = {q.name: prof.patches.get(pf.path.name, {}).get(q.name, False) for q in pf.patches}
-        sel[p.name] = not sel[p.name]
-        prof.patches[pf.path.name] = sel
-        prof.name, prof.rom = self.game.name, self.game.path
-        profiles.save(prof)
+        set_patch_on(self.game, pf, p.name, not self._state(pf, p))
 
     def _all_off(self) -> None:
         prof = profiles.load(self.game.key)
         prof.patches = {f: {n: False for n in s} for f, s in prof.patches.items()}
         profiles.save(prof)
+
+    def _add(self) -> None:
+        g = self.game
+
+        def named(name: str) -> None:
+            name = name.strip()
+            if not name:
+                return
+            if any(p.name == name for pf in patches.files_for(g.title_id) if pf.is_user for p in pf.patches):
+                self.app.message("Name in use", f"There's already a patch called {name}.", error=True)
+                return
+            ask_command(self.app, f"New patch: {name}", lambda ctype, addr, val: made(name, ctype, addr, val))
+
+        def made(name: str, ctype: str, addr: str, val: str) -> None:
+            path = patches.add_user_patch(g.title_id, g.name, name, ctype, addr, val)
+            pf = patches.parse(path)
+            set_patch_on(g, pf, name, True)
+            self.app.toast("Patch added and turned on")
+        self.app.ask_text("Add your own patch", "A name for the patch.", named, max_len=30,
+                          allowed=lambda ch: ch.isalnum() or ch in " -_()+.")
+
+
+def set_patch_on(game: library.Game, pf: patches.PatchFile, name: str, on: bool) -> None:
+    prof = profiles.load(game.key)
+    sel = {q.name: prof.patches.get(pf.path.name, {}).get(q.name, False) for q in pf.patches}
+    sel[name] = on
+    prof.patches[pf.path.name] = sel
+    prof.name, prof.rom = game.name, game.path
+    profiles.save(prof)
+
+
+_HEX_KEYS = lambda ch: ch in "0123456789abcdefABCDEFxX"  # noqa: E731
+
+
+def ask_command(app: App, title: str, done: Callable[[str, str, str], Any],
+                ctype: Optional[str] = None, address: Optional[str] = None) -> None:
+    """Ask for a value type, an address and a value, then call done(type, address, value)."""
+    if ctype is None:
+        app.push(ChoiceScreen(app, "What kind of value?", [
+            (f"{t}  -  {patches.TYPE_HELP[t]}", (lambda t=t: (app.pop(), ask_command(app, title, done, t))))
+            for t in patches.TYPES]))
+        return
+    if address is None:
+        def got_addr(text: str) -> None:
+            try:
+                addr = patches.format_address(text)
+            except ValueError as e:
+                app.message("Address", str(e), error=True)
+                return
+            ask_command(app, title, done, ctype, addr)
+        app.ask_text(title, "Address in memory, in hex (e.g. 82000000).", got_addr, max_len=10,
+                     allowed=_HEX_KEYS)
+        return
+
+    def got_value(text: str) -> None:
+        try:
+            patches.format_value(ctype, text)
+        except ValueError as e:
+            app.message("Value", str(e), error=True)
+            return
+        try:
+            done(ctype, address, text)
+        except ValueError as e:
+            app.message("Couldn't add it", str(e), error=True)
+    ask_value(app, title, ctype, "", got_value)
+
+
+def ask_value(app: App, title: str, ctype: str, current: str, done: Callable[[str], Any]) -> None:
+    if ctype in patches.INT_TYPES or ctype == "array":
+        allowed, extra, n = _HEX_KEYS, "", 66 if ctype == "array" else 18
+    elif ctype in patches.FLOAT_TYPES:
+        allowed, extra, n = (lambda ch: ch in "0123456789.-eE"), ".-", 24
+    else:
+        allowed, extra, n = (lambda ch: ch.isprintable()), ".,-!?'", 60
+    app.ask_text(title, f"{ctype}: {patches.TYPE_HELP[ctype]}", done, value=current,
+                 max_len=max(n, len(current)),
+                 allowed=allowed, extra=extra)
+
+
+class PatchDetailScreen(Screen):
+    """One patch: what it changes, and the values to change it to."""
+    footer = "A Change   X Put back / remove   B Back"
+
+    def __init__(self, app: App, game: library.Game, path: Path, name: str):
+        super().__init__(app)
+        self.game, self.path, self.name = game, path, name
+        self.title = name
+
+    def _patch(self) -> tuple[Optional[patches.PatchFile], Optional[patches.Patch]]:
+        try:
+            pf = patches.parse(self.path)
+        except OSError:
+            return None, None
+        return pf, next((p for p in pf.patches if p.name == self.name), None)
+
+    def _edits(self) -> dict[str, str]:
+        return profiles.load(self.game.key).patch_values.get(self.path.name, {}).get(self.name, {})
+
+    def build(self) -> None:
+        app = self.app
+        pf, p = self._patch()
+        self.items = []
+        if p is None:
+            self.subtitle = ""
+            self.items.append(Item("This patch is gone", enabled=False))
+            return
+        own = pf.is_user
+        self.subtitle = (p.desc or "") + (f"  (by {p.author})" if p.author and not own else "")
+        self.items.append(Item("Patch", lambda: set_patch_on(self.game, pf, p.name, not self._on(pf)),
+                               value=lambda: "On" if self._on(pf) else "Off"))
+        self.items.append(Item("Values", header=True))
+        edits = self._edits()
+        for n, c in enumerate(p.commands):
+            changed = None if own else edits.get(c.key)
+            shown = c.shown if changed is None else patches._unquote(changed)
+            if own:
+                hint = "Your patch.  X: remove this value"
+            elif changed is not None:
+                hint = f"Changed. The patch's own value is {c.shown}.  X: put it back"
+            else:
+                hint = "The patch's own value."
+            self.items.append(Item(
+                f"{c.type} at {c.address}" + ("  *" if changed is not None else ""),
+                (lambda n=n, c=c, shown=shown: self._change(n, c, shown)),
+                value=(lambda shown=shown: shown), hint=hint,
+                options=(lambda n=n, c=c: self._remove(n) if own else self._put_back(c))))
+        if not p.commands:
+            self.items.append(Item("Nothing in this patch yet", enabled=False))
+        self.items.append(Item("Tools", header=True))
+        if own:
+            self.items.append(Item("Add a value", lambda: ask_command(
+                app, f"Add to {p.name}",
+                lambda ctype, addr, val: (patches.add_user_command(self.path, p.name, ctype, addr, val),
+                                          app.toast("Added")))))
+            self.items.append(Item("Delete this patch", lambda: app.confirm(
+                "Delete patch", f"Delete your patch {p.name}?", self._delete, "Delete")))
+        elif edits:
+            self.items.append(Item("Put back all of the patch's own values", self._put_back_all))
+
+    def _on(self, pf: patches.PatchFile) -> bool:
+        return profiles.load(self.game.key).patches.get(pf.path.name, {}).get(self.name, False)
+
+    def _change(self, n: int, c: patches.Command, shown: str) -> None:
+        def done(text: str) -> None:
+            try:
+                literal = patches.format_value(c.type, text)
+            except ValueError as e:
+                self.app.message("Value", str(e), error=True)
+                return
+            if self._patch()[0].is_user:
+                patches.set_user_value(self.path, self.name, n, literal)
+            else:
+                prof = profiles.load(self.game.key)
+                vals = prof.patch_values.setdefault(self.path.name, {}).setdefault(self.name, {})
+                try:
+                    own_value = patches.format_value(c.type, c.shown)
+                except ValueError:
+                    own_value = c.value
+                if literal == own_value:
+                    vals.pop(c.key, None)          # back to the patch's own value
+                else:
+                    vals[c.key] = literal
+                profiles.save(prof)
+            self.app.toast("Saved")
+        ask_value(self.app, f"{c.type} at {c.address}", c.type, shown, done)
+
+    def _put_back(self, c: patches.Command) -> None:
+        prof = profiles.load(self.game.key)
+        vals = prof.patch_values.get(self.path.name, {}).get(self.name, {})
+        if c.key in vals:
+            vals.pop(c.key)
+            profiles.save(prof)
+            self.app.toast("Put back")
+            self.app.refresh()
+
+    def _put_back_all(self) -> None:
+        prof = profiles.load(self.game.key)
+        # the empty entry stays: it makes the next launch copy the file fresh
+        prof.patch_values.setdefault(self.path.name, {})[self.name] = {}
+        profiles.save(prof)
+        self.app.toast("Put back")
+
+    def _remove(self, n: int) -> None:
+        def go() -> None:
+            patches.remove_user_command(self.path, self.name, n)
+            self.app.toast("Removed")
+        self.app.confirm("Remove value", "Remove this value from your patch?", go, "Remove")
+
+    def _delete(self) -> None:
+        patches.remove_user_patch(self.path, self.name)
+        prof = profiles.load(self.game.key)
+        prof.patches.get(self.path.name, {}).pop(self.name, None)
+        profiles.save(prof)
+        self.app.pop()
 
 
 # ---------------------------------------------------------------------------

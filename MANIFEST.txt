@@ -9,6 +9,7 @@ app/xenia_manager/autologin.py
 app/xenia_manager/cli.py
 app/xenia_manager/content.py
 app/xenia_manager/essync.py
+app/xenia_manager/fonts.py
 app/xenia_manager/gamer.py
 app/xenia_manager/hook.py
 app/xenia_manager/i18n.py
@@ -18,8 +19,12 @@ app/xenia_manager/locale/de.json
 app/xenia_manager/locale/en.json
 app/xenia_manager/locale/es.json
 app/xenia_manager/locale/fr.json
+app/xenia_manager/locale/hr.json
 app/xenia_manager/locale/it.json
 app/xenia_manager/locale/pt-BR.json
+app/xenia_manager/locale/ru.json
+app/xenia_manager/locale/tr.json
+app/xenia_manager/locale/zh-CN.json
 app/xenia_manager/netplay.py
 app/xenia_manager/onlinedata.py
 app/xenia_manager/patches.py
@@ -28,6 +33,7 @@ app/xenia_manager/play.py
 app/xenia_manager/playtime.py
 app/xenia_manager/profiles.py
 app/xenia_manager/saves.py
+app/xenia_manager/screenshots.py
 app/xenia_manager/shadercache.py
 app/xenia_manager/sharedcontent.py
 app/xenia_manager/tomlio.py

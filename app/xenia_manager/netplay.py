@@ -399,7 +399,7 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool =
     if selection:
         v = P.variant("xenia-netplay")
         if v:
-            patches.apply(v, selection)
+            patches.apply(v, selection, prof.patch_values)
     return _paths().toml
 
 

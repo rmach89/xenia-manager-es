@@ -21,7 +21,7 @@ os.environ.setdefault("SDL_VIDEO_WAYLAND_WMCLASS", "xenia-manager")
 
 import pygame  # noqa: E402
 
-from .. import i18n  # noqa: E402
+from .. import fonts, i18n  # noqa: E402
 
 log = logging.getLogger("xenia_manager.ui")
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,6 +50,38 @@ DIM = (150, 156, 163)
 ACCENT = (82, 196, 82)
 WARN = (232, 168, 56)
 ERR = (232, 84, 84)
+
+
+class UIFont:
+    """pygame's built-in font, with a system CJK font for text it can't draw
+    (Chinese menus, Japanese game names). Used like a pygame Font."""
+
+    def __init__(self, size: int, cjk_path: Optional[str] = None, cjk_always: bool = False):
+        self.base = pygame.font.Font(None, size)
+        self.cjk = None
+        self.cjk_always = False
+        if cjk_path:
+            try:
+                probe = pygame.font.Font(cjk_path, 100)
+                ratio = max(0.5, probe.get_height() / 100)
+                self.cjk = pygame.font.Font(cjk_path, max(6, round(self.base.get_height() / ratio)))
+                self.cjk_always = cjk_always
+            except Exception as e:  # unreadable font: keep the built-in one
+                log.warning("CJK font %s: %s", cjk_path, e)
+
+    def pick(self, text: str):
+        if self.cjk is not None and (self.cjk_always or fonts.has_cjk(text)):
+            return self.cjk
+        return self.base
+
+    def size(self, text: str):
+        return self.pick(text).size(text)
+
+    def render(self, text: str, aa, color):
+        return self.pick(text).render(text, aa, color)
+
+    def get_height(self) -> int:
+        return self.base.get_height()
 
 
 @dataclass
@@ -175,15 +207,17 @@ class TextInput(Dialog):
     SPECIAL = [SPACE, DELETE, DONE, CANCEL]
 
     def __init__(self, title: str, text: str, on_done: Callable[[str], Any],
-                 value: str = "", max_len: int = 15, allowed: Optional[Callable[[str], bool]] = None):
+                 value: str = "", max_len: int = 15, allowed: Optional[Callable[[str], bool]] = None,
+                 extra: str = ""):
         super().__init__(title, text, [("Done", None)])
+        self.rows = self.ROWS[:-1] + [self.ROWS[-1] + extra] if extra else list(self.ROWS)
         self.value, self.on_done, self.max_len = value, on_done, max_len
         self.allowed = allowed or (lambda ch: ch.isalnum() or ch == " ")
         self.lower = False
         self.row, self.col = 0, 0
 
     def grid(self) -> list[list[str]]:
-        rows = [list(r.lower() if self.lower else r) for r in self.ROWS]
+        rows = [list(r.lower() if self.lower else r) for r in self.rows]
         return rows + [self.SPECIAL]
 
     def type(self, ch: str) -> None:
@@ -298,6 +332,7 @@ class App:
         self.toast_text = ""
         self.toast_until = 0.0
         self.held: set[str] = set()
+        self.fonts_dirty = False
         try:
             from pygame._sdl2 import controller as ctl
             ctl.init()
@@ -311,9 +346,12 @@ class App:
     def _fonts(self) -> None:
         h = self.surf.get_height()
         self.row_h = max(34, int(h * 0.058))
-        self.f_title = pygame.font.Font(None, int(self.row_h * 1.25))
-        self.f_row = pygame.font.Font(None, int(self.row_h * 0.78))
-        self.f_small = pygame.font.Font(None, int(self.row_h * 0.6))
+        cjk = fonts.cjk_font()
+        path = str(cjk) if cjk else None
+        always = i18n.current() in i18n.CJK_LANGUAGES
+        self.f_title = UIFont(int(self.row_h * 1.25), path, always)
+        self.f_row = UIFont(int(self.row_h * 0.78), path, always)
+        self.f_small = UIFont(int(self.row_h * 0.6), path, always)
 
     def _open_pads(self) -> None:
         for i in range(pygame.joystick.get_count()):
@@ -523,6 +561,8 @@ class App:
         if self.dialog:
             return [ACCEPT]
         scr = self.stack[-1]
+        if hasattr(scr, "draw_screen"):     # full-size picture: click for the next one
+            return [RIGHT]
         idx = self._row_at(pos)
         if idx is None:
             return []
@@ -573,11 +613,9 @@ class App:
         self.images[path] = img
         return img
 
-    def draw(self) -> None:
+    def _draw_list(self, scr: "Screen") -> None:
         s = self.surf
         W, H = s.get_size()
-        s.fill(BG)
-        scr = self.stack[-1]
         rh = self.row_h
         # header
         self._text(self.f_title, scr.title, TEXT, (40, int(rh * 0.6)), W - 300)
@@ -636,6 +674,20 @@ class App:
         if cur and cur.hint:
             self._text(self.f_small, cur.hint, DIM, (42, H - int(rh * 1.6)), W - 80)
         self._text(self.f_small, scr.footer, DIM, (W - 40, H - int(rh * 0.85)), right=True)
+
+    def draw(self) -> None:
+        if self.fonts_dirty:            # a font arrived from another thread
+            self.fonts_dirty = False
+            self._fonts()
+        s = self.surf
+        W, H = s.get_size()
+        s.fill(BG)
+        scr = self.stack[-1]
+        rh = self.row_h
+        if hasattr(scr, "draw_screen"):
+            scr.draw_screen()           # e.g. a full-size picture
+        else:
+            self._draw_list(scr)
         if self.toast_text and time.monotonic() < self.toast_until:
             tw = self.f_row.size(self.toast_text)[0] + 40
             pygame.draw.rect(s, PANEL, ((W - tw) // 2, H - rh * 3, tw, rh), border_radius=10)
@@ -656,6 +708,13 @@ class App:
                 else:
                     out.append(line)
                     line = word
+                # a run with no spaces (Chinese) wider than the box: break it by character
+                while font.size(line)[0] > width and len(line) > 1:
+                    cut = len(line) - 1
+                    while cut > 1 and font.size(line[:cut])[0] > width:
+                        cut -= 1
+                    out.append(line[:cut])
+                    line = line[cut:]
             out.append(line)
         return out
 

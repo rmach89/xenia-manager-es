@@ -131,6 +131,8 @@ for mode in ("ro", "chain", "rw"):
         check(names == ["default.xexp", "readme.txt"], (mode, names))
         check(s.read_file("DEFAULT.XEXP") == xexp_for(SIG_A), mode)
         check(s.read_file("readme.txt") == b"hi")
+    files = content.package_files(pkg)
+    check(files == [("default.xexp", len(xexp_for(SIG_A))), ("readme.txt", 2)], (mode, files))
     check(xbox.title_update_target(pkg) == hashlib.sha1(SIG_A).hexdigest(), mode)
 
 # ---- the installed game -----------------------------------------------------------

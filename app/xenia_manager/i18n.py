@@ -25,7 +25,10 @@ from . import platform as P
 LOCALE_DIR = Path(__file__).resolve().parent / "locale"
 # code -> name shown in the language list (in that language)
 LANGUAGES = {"en": "English", "es": "Español", "fr": "Français", "pt-BR": "Português (Brasil)",
-             "it": "Italiano", "de": "Deutsch"}
+             "it": "Italiano", "de": "Deutsch", "ru": "Русский", "tr": "Türkçe", "hr": "Hrvatski",
+             "zh-CN": "简体中文"}
+# drawn with a CJK font (fonts.py) instead of pygame's built-in one
+CJK_LANGUAGES = {"zh-CN"}
 SEPARATORS = ("  |  ", "   ", " - ")
 
 
@@ -69,6 +72,11 @@ def code_for(locale: Optional[str]) -> str:
     lang = loc.split("_")[0].lower()
     if lang == "pt":
         return "pt-BR"
+    if lang == "zh":
+        # Traditional Chinese (Taiwan, Hong Kong) isn't translated yet; Simplified reads closer than English
+        return "zh-CN"
+    if lang in ("bs", "sr", "sh"):
+        return "hr"
     return lang if lang in LANGUAGES else "en"
 
 

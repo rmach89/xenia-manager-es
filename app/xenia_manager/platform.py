@@ -22,6 +22,7 @@ DATA_DIR = HOME / "configs" / "xenia-manager"          # profiles, caches, setti
 PROFILES_DIR = DATA_DIR / "profiles"
 DISABLED_CONTENT_DIR = DATA_DIR / "disabled-content"   # switched-off DLC / title updates
 PATCH_DB_DIR = DATA_DIR / "patches-db"                 # downloaded community patches
+USER_PATCH_DIR = DATA_DIR / "patches-user"             # patches you add yourself
 RUN_DIR = DATA_DIR / "run"                             # launch-time restore state
 LOGS_DIR = HOME / "logs"                               # all logs live here (system log folder)
 LOG_FILE = LOGS_DIR / "xenia-manager.log"              # launches, applied settings, app errors

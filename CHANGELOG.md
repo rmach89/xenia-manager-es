@@ -1,5 +1,13 @@
 # What's new in Xenia Manager
 
+## 1.13.0
+- **Screenshots** on a game's page: see the pictures Xenia saved while you played, full size, and delete the ones you don't want.
+- **Change patch values**: X on a patch shows what it changes; pick a value to change it. Your changes are kept when you download newer patches.
+- **Add your own patches** to a game, from the address and value, e.g. from a patch shared online.
+- **What's inside** a DLC or title update: X on it lists its files.
+- **Russian, Turkish, Croatian and Chinese (Simplified).** Chinese uses a font the system already has; only if there is none is one downloaded, once. Japanese and Chinese game names now show too.
+- What's new: select a line to read all of it.
+
 ## 1.12.1
 - The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).
 

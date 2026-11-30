@@ -260,7 +260,7 @@ def _handle(rom: str, emulator: Optional[str], launcher_pid: int, timeout: float
         for delay in (0, 1.0, 2.5, 5.0):
             time.sleep(delay)
             try:
-                for line in patches.apply(target, selection):
+                for line in patches.apply(target, selection, prof.patch_values):
                     log.info("patches: %s", line)
             except Exception as e:
                 log.error("could not apply patches: %s", e)

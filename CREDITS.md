@@ -18,8 +18,9 @@ Xenia Manager for EmulationStation stands on the work of these projects. Thank y
 | [HippOS](https://github.com/hippos-linux/hippos-linux) | Host OS, its bundled Xenia builds, launcher and services system | see upstream |
 | [Free60](https://free60.org/) | Public documentation of the STFS, XEX, XDVDFS and XDBF (GPD) formats used for game detection and achievements | — |
 | [pygame](https://www.pygame.org/) / [SDL](https://www.libsdl.org/) | The UI and controller support | LGPL |
+| [Noto Sans CJK](https://github.com/notofonts/noto-cjk) by Adobe and Google | Chinese text. The system's own font is used (on Batocera, EmulationStation's DroidSansFallbackFull); only on a system with none does Xenia Manager download `extras/fonts/xm-chinese.otf`, a subset of Noto Sans CJK SC Bold with just the characters its Chinese text uses. It isn't part of the install | SIL OFL 1.1 (`extras/fonts/OFL.txt`) |
 
-No code from the projects above is included in this repository; each project is
+Apart from that font subset, no code or files from the projects above are included in this repository; each project is
 used only through its normal interfaces (config files, folders, hooks and
 batocera-launch's emulator plugin interface) or downloaded at runtime at the
 user's request (Xenia Netplay, community patches, compatibility data and optimized
