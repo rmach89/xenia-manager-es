@@ -51,7 +51,8 @@ CATALOG: list[Setting] = [
             _c(("Off", 0), ("30", 30), ("50", 50), ("60", 60), ("120", 120), ("144", 144), ("165", 165))),
     Setting("Content.license_mask", "Xbox Live Arcade license", "choice",
             _c(("Full game", 1), ("All licenses", -1), ("Trial only", 0)),
-            "Full game unlocks most arcade games. Try All licenses if one still says Trial."),
+            "This game only; the main screen's Xbox Live Arcade games sets every arcade game. "
+            "Full game unlocks most; try All licenses if one still says Trial."),
     Setting("GPU.render_target_path_d3d12", "Render target path (D3D12)", "choice",
             _c(("Any", "any"), ("RTV", "rtv"), ("ROV", "rov"))),
     Setting("GPU.render_target_path_vulkan", "Render target path (Vulkan)", "choice",
@@ -119,8 +120,9 @@ PROTECTED = {"Storage.content_root", "Storage.storage_root", "Storage.cache_root
              "Display.fullscreen", "HID.hid"}
 
 LICENSE_KEY = "Content.license_mask"
-# Settings kept off the settings screens: the arcade licence is set once, on
-# the main screen ("Xbox Live Arcade games"), for every arcade game.
+# Settings kept off "Settings for all games": the arcade licence for every
+# arcade game is set on the main screen ("Xbox Live Arcade games"); a game's
+# own page can still change it for that game (shared with EmulationStation).
 MAIN_SCREEN_ONLY = {LICENSE_KEY}
 
 

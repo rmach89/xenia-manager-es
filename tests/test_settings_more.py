@@ -99,12 +99,30 @@ print(f"all {ok} added-settings checks passed")
 use("hippos")
 from xenia_manager.ui import core, screens  # noqa: E402
 app = core.App("XM", bigscreen=True)
-for key, title in ((profiles.GLOBAL, "All games"), (TID, "Wolfenstein")):
-    scr = screens.ProfileScreen(app, key, title)
-    app.push(scr)
-    labels = [i.label.lstrip("* ") for i in scr.items]
-    assert "Xbox Live Arcade license" not in labels and "VSync" in labels, labels
+scr = screens.ProfileScreen(app, profiles.GLOBAL, "All games")
+app.push(scr)
+labels = [i.label.lstrip("* ") for i in scr.items]
+assert "Xbox Live Arcade license" not in labels and "VSync" in labels, labels
+ok += 1
+# a game's own page has it, marked as shared with EmulationStation
+conf = P.HOME / "hippos.conf"
+conf.parent.mkdir(parents=True, exist_ok=True)
+conf.write_text("")
+from xenia_manager import library  # noqa: E402
+game = library.Game(path=f"/userdata/roms/xbox360/{ROM}", name="Arcade Game", title_id=TID, kind="arcade")
+scr = screens.ProfileScreen(app, TID, "Arcade Game", TID, game)
+app.push(scr)
+lic = next(i for i in scr.items if i.label.lstrip("* ") == "Xbox Live Arcade license")
+ok += 1
+if game is not None:
+    assert lic.label.startswith("* "), lic.label
     ok += 1
+lic.right()                                     # Default -> Full game
+txt = conf.read_text()
+assert f'xbox360["{ROM}"].xenia_license=1' in txt, txt
+ok += 1
+assert profiles.get_setting(TID, profiles.LICENSE_KEY, ROM) == 1
+ok += 1
 home = screens.Home(app)
 app.push(home)
 assert any(i.label == "Xbox Live Arcade games" for i in home.items)
