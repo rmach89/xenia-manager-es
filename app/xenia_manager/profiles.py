@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Callable, Any, Optional
 
 from . import platform as P
 
@@ -75,6 +75,39 @@ CATALOG: list[Setting] = [
     Setting("Storage.mount_scratch", "Mount scratch", "bool"),
     Setting("HID.vibration", "Controller vibration", "bool"),
     Setting("UI.show_achievement_notification", "Achievement pop-ups", "bool"),
+    # ---- online play (Xenia Netplay) -------------------------------------------------
+    Setting("Live.network_mode", "Netplay network mode", "choice",
+            _c(("Xbox Live (online)", 2), ("System link (LAN)", 1), ("Offline", 0)),
+            "Xenia Netplay only. Online play needs an Xbox Live-enabled gamer profile."),
+    Setting("Live.upnp", "Automatic port forwarding (UPnP)", "bool",
+            help="Xenia Netplay only. Opens the ports online play needs on your router, if it allows it."),
+    # ---- controller ------------------------------------------------------------------
+    Setting("HID.left_stick_deadzone_percentage", "Left stick deadzone", "choice",
+            [(f"{p}%", p / 100) for p in (0, 5, 10, 15, 20, 25, 30)],
+            "Ignores small stick movement near the centre. Raise it if the stick drifts."),
+    Setting("HID.right_stick_deadzone_percentage", "Right stick deadzone", "choice",
+            [(f"{p}%", p / 100) for p in (0, 5, 10, 15, 20, 25, 30)],
+            "Ignores small stick movement near the centre. Raise it if the stick drifts."),
+    Setting("HID.guide_button", "Guide button", "bool",
+            help="Off stops the Guide button opening Xenia's menu, if it keeps interrupting games."),
+    # ---- picture -----------------------------------------------------------------------
+    Setting("Display.present_letterbox", "Keep aspect ratio", "bool",
+            help="On keeps the picture's shape with black bars; Off stretches it to fill the screen."),
+    Setting("GPU.anisotropic_override", "Texture sharpness (anisotropic filtering)", "choice",
+            _c(("Game decides", -1), ("Off", 0), ("2x", 2), ("4x", 4), ("8x", 8), ("16x", 16)),
+            "Sharper textures at an angle, e.g. floors and roads. Cheap on most GPUs."),
+    # ---- game fixes ----------------------------------------------------------------------
+    Setting("Kernel.apply_title_update", "Use title updates", "bool",
+            help="Turn off if a title update stops a game working under emulation."),
+    Setting("GPU.occlusion_query", "Occlusion query", "choice",
+            _c(("Fake (safest)", "fake"), ("Fast", "fast"), ("Fast-Alt", "fast-alt"),
+               ("Strict (most accurate)", "strict")),
+            "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some "
+            "games (e.g. Wolfenstein: The New Order)."),
+    Setting("GPU.readback_resolve", "Readback resolve", "choice",
+            _c(("Off", "none"), ("Fast", "fast"), ("Full (accurate, slow)", "full")),
+            "Fixes missing effects in some games; costs performance. Xenia Edge only has on/off: "
+            "Fast and Full both turn it on."),
     Setting("XConfig.user_language", "Console language", "choice",
             _c(("English", 1), ("Japanese", 2), ("German", 3), ("French", 4), ("Spanish", 5),
                ("Italian", 6), ("Korean", 7), ("Chinese", 8), ("Portuguese", 9), ("Polish", 11),
@@ -269,7 +302,25 @@ def effective_settings(key: str, arcade: bool = False, build: Optional[str] = No
             own = essync.read(LICENSE_KEY, rom_name, build)
         if own is None:
             merged[LICENSE_KEY] = glob.arcade_license
-    return {k: v for k, v in merged.items() if k not in PROTECTED}
+    return to_build({k: v for k, v in merged.items() if k not in PROTECTED}, build)
+
+
+# Settings a build names or types differently: (setting, build) -> (its key, value converter).
+BUILD_KEYS: dict[tuple[str, str], tuple[str, Callable[[Any], Any]]] = {
+    ("HID.guide_button", "xenia-edge"): ("UI.guide_button", lambda v: v),
+    ("GPU.readback_resolve", "xenia-edge"): ("GPU.readback_resolve", lambda v: str(v) != "none"),
+}
+
+
+def to_build(settings: dict[str, Any], build: Optional[str]) -> dict[str, Any]:
+    """Rename / convert settings for the build they're written to."""
+    if not build:
+        return settings
+    out: dict[str, Any] = {}
+    for k, v in settings.items():
+        key, conv = BUILD_KEYS.get((k, build), (k, None))
+        out[key] = conv(v) if conv else v
+    return out
 
 
 SYNC_MARKER = P.DATA_DIR / ".es-sync-v1"

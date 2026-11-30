@@ -279,6 +279,15 @@ overwritten: a file that exists in both places with different contents keeps
 the shared copy, and the other goes to `backups/edge-content-<date>`. A build
 that is running is left until it's closed. The background service checks this every 15 seconds, so it works without opening the app.
 
+Per-game and all-games settings include, besides graphics and audio:
+Netplay network mode (Xbox Live / system link / offline) and automatic port
+forwarding (UPnP); left and right stick deadzones; the Guide button; keep
+aspect ratio or stretch; texture sharpness (anisotropic filtering); use title
+updates; occlusion query and readback resolve (fixes for specific games).
+Each is written under the name the build uses (Edge keeps the Guide button
+in `[UI]` and readback resolve as on/off). On Batocera, occlusion query and the
+deadzones are shared with Xenia Edge's own Advanced Options.
+
 Title updates are marked **Matches** when they were made for your copy of the
 game (same region and disc revision) and **Wrong version** when they weren't;
 Xenia skips a wrong one. Matching ones are listed first, a wrong one is never

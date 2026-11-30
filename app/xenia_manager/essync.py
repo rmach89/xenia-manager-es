@@ -57,6 +57,7 @@ class Link:
 
 def _l(key: str, builds: set[str], kind: str = "str") -> Link:
     enc, dec = {"bool": (_bool_enc, _bool_dec), "int": (str, _int_dec), "api": (_api_enc, _api_dec),
+                "float": (lambda v: str(float(v)), lambda s: float(s)),
                 "str": (str, lambda s: s.strip())}[kind]
     return Link(key, frozenset(builds), enc, dec)
 
@@ -84,6 +85,9 @@ BATOCERA: dict[str, list[Link]] = {
                                          _l("xenia_edge_achievement", _BE, "bool")],
     "XConfig.user_language": [_l("xenia_language", {XENIA}, "int"), _l("xenia_edge_language", _BE, "int")],
     "HID.vibration": [_l("xenia_edge_vibration", _BE, "bool")],
+    "GPU.occlusion_query": [_l("xenia_edge_occlusion_query", _BE)],
+    "HID.left_stick_deadzone_percentage": [_l("xenia_edge_deadzone_left", _BE, "float")],
+    "HID.right_stick_deadzone_percentage": [_l("xenia_edge_deadzone_right", _BE, "float")],
 }
 
 # HippOS: Edge's launcher reads the Canary keys for VSync, frame rate and API;
@@ -110,6 +114,8 @@ NOT_APPLICABLE: dict[str, set[str]] = {
     "GPU.gpu": {EDGE},                         # Edge is Vulkan only
     "GPU.render_target_path_d3d12": {EDGE},
     "D3D12.d3d12_readback_resolve": {EDGE},
+    "Live.network_mode": {CANARY, EDGE, XENIA},   # Netplay only
+    "Live.upnp": {CANARY, EDGE, XENIA},
 }
 
 
