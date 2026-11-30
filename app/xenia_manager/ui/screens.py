@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import autologin, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, shadercache, saves, tomlio, xbox
+from .. import autologin, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, shadercache, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen
 
@@ -94,12 +94,30 @@ class Home(Screen):
                  value=lambda: (f"v{app.update_available} available" if getattr(app, "update_available", None)
                                 else f"v{__version__}"),
                  hint="Downloads the newest Xenia Manager from GitHub. Profiles and settings are kept."),
+            Item("Language", left=lambda: _cycle_language(-1), right=lambda: _cycle_language(1),
+                 value=_language_value,
+                 hint="Xenia Manager's language. Automatic follows the system language set in EmulationStation."),
             Item("What's new", lambda: app.push(WhatsNewScreen(app)),
                  hint="What changed in each version of Xenia Manager."),
             Item("About & credits", lambda: app.push(AboutScreen(app))),
             Item("Uninstall Xenia Manager", lambda: app.push(UninstallScreen(app))),
             Item("Exit", app.quit),
         ]
+
+
+def _language_value() -> str:
+    from .. import i18n
+    c = i18n.chosen()
+    if c == "auto":
+        return f"Automatic ({i18n.LANGUAGES.get(i18n.current(), 'English')})"
+    return i18n.LANGUAGES.get(c, c)
+
+
+def _cycle_language(step: int) -> None:
+    from .. import i18n
+    vals = ["auto"] + list(i18n.LANGUAGES)
+    cur = i18n.chosen()
+    i18n.choose(vals[(vals.index(cur) + step) % len(vals)])
 
 
 def _cycle_autobackup(step: int) -> None:
@@ -273,7 +291,8 @@ class WhatsNewScreen(Screen):
         for v, lines in self.versions:
             self.items.append(Item(v, header=True))
             for ln in lines:
-                head, _, rest = ln.partition(": ") if ": " in ln[:60] else (ln, "", "")
+                ln = i18n.tr(ln)                 # whole line first, then split for the list
+                head, _, rest = ln.partition(": ") if ": " in ln[:70] else (ln, "", "")
                 self.items.append(Item(head.rstrip("."), hint=rest or ln))
         if not self.items:
             self.items.append(Item("No change notes found", enabled=False))

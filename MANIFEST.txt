@@ -11,8 +11,15 @@ app/xenia_manager/content.py
 app/xenia_manager/essync.py
 app/xenia_manager/gamer.py
 app/xenia_manager/hook.py
+app/xenia_manager/i18n.py
 app/xenia_manager/integration.py
 app/xenia_manager/library.py
+app/xenia_manager/locale/de.json
+app/xenia_manager/locale/en.json
+app/xenia_manager/locale/es.json
+app/xenia_manager/locale/fr.json
+app/xenia_manager/locale/it.json
+app/xenia_manager/locale/pt-BR.json
 app/xenia_manager/netplay.py
 app/xenia_manager/onlinedata.py
 app/xenia_manager/patches.py

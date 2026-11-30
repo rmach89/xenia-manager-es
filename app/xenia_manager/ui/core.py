@@ -13,6 +13,8 @@ from typing import Any, Callable, Optional
 
 import pygame
 
+from .. import i18n
+
 # ---- actions -----------------------------------------------------------------
 UP, DOWN, LEFT, RIGHT, ACCEPT, BACK, OPTIONS, PAGE_UP, PAGE_DOWN, QUIT = (
     "up", "down", "left", "right", "accept", "back", "options", "pgup", "pgdn", "quit")
@@ -528,6 +530,7 @@ class App:
         return int(w * (0.62 if has_img else 1.0)) - 80
 
     def _text(self, font, text: str, color, pos, max_w: Optional[int] = None, right: bool = False):
+        text = i18n.tr(text)
         if max_w is not None:
             while text and font.size(text)[0] > max_w:
                 text = text[:-4] + "..." if len(text) > 4 else ""
@@ -573,7 +576,7 @@ class App:
         for idx in range(scr.scroll, min(len(scr.items), scr.scroll + vis)):
             it = scr.items[idx]
             if it.header:
-                self._text(self.f_small, it.label.upper(), ACCENT, (48, y + rh * 0.35), lw)
+                self._text(self.f_small, i18n.tr(it.label).upper(), ACCENT, (48, y + rh * 0.35), lw)
                 y += rh + 6
                 continue
             selected = idx == scr.sel
@@ -590,7 +593,7 @@ class App:
             self._text(self.f_row, it.label, col, (58, ty), lw - 40 - vw)
             if val:
                 arrows = it.left is not None or it.right is not None
-                shown = f"<  {val}  >" if arrows and selected else val
+                shown = f"<  {i18n.tr(val)}  >" if arrows and selected else val
                 self._text(self.f_row, shown, TEXT if selected else DIM, (40 + lw - 18, ty), right=True)
             y += rh + 6
         if len(scr.items) > vis:
@@ -621,6 +624,7 @@ class App:
         pygame.display.flip()
 
     def _wrap(self, text: str, font, width: int) -> list[str]:
+        text = i18n.tr(text)
         out: list[str] = []
         for para in text.split("\n"):
             line = ""

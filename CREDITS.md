@@ -4,7 +4,7 @@ Xenia Manager for EmulationStation stands on the work of these projects. Thank y
 
 | Project | What it gave us | License |
 |---|---|---|
-| [Xenia Manager](https://github.com/xenia-manager/xenia-manager) by shazzaam7 and contributors | The idea and feature set: DLC manager, title update manager, patch manager, per-game profiles, save manager, game detection and Big Screen mode. This project is an independent rewrite for Linux/EmulationStation and contains none of its code. | BSD 3-Clause |
+| [Xenia Manager](https://github.com/xenia-manager/xenia-manager) by shazzaam7 and contributors | The idea and feature set: DLC manager, title update manager, patch manager, per-game profiles, save manager, game detection and Big Screen mode. This project is an independent rewrite for Linux/EmulationStation and contains none of its code. The Spanish, French, Portuguese (Brazil) and Italian translations follow the wording of its translators' work for shared terms (title updates, patches, settings, achievements, shader cache). | BSD 3-Clause |
 | [Xenia](https://github.com/xenia-project/xenia) by the Xenia team | The Xbox 360 emulator itself. Gamer profile Account files are read and written the way its `profile_manager.cc` and `crypto_utils.cc` do it, with the account key published there | BSD 3-Clause |
 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary) | The experimental Xenia build most games run best on, plus its patch system | BSD 3-Clause |
 | Xenia Edge | Native Linux Xenia build shipped by Batocera | see upstream |

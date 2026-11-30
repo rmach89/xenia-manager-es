@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.12.0
+- **Xenia Manager in Spanish, French, Portuguese (Brazil), Italian and German.** It follows the system language set in EmulationStation; Language on the main screen changes it.
+
 ## 1.11.0
 - **Play with each Xenia build** from a game's page: Play with Xenia Canary, Edge, Netplay or Xenia, just that once. EmulationStation's choice for the game doesn't change. The usual one is marked.
 - **Who's playing?** With more than one gamer profile, pick who signs in before the game starts.

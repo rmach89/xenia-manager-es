@@ -294,6 +294,18 @@ drive (`/media/<drive>`, or `/run/media/<user>/<drive>` on HippOS) and copies
 them. The game list can be searched and sorted. After an update, **What's
 new** lists the changes (also on the main screen; see CHANGELOG.md).
 
+**Languages:** English, Spanish, French, Portuguese (Brazil), Italian and
+German. Xenia Manager follows the system language (`system.language` in
+batocera.conf / hippos.conf, the one EmulationStation uses); **Language** on
+the main screen picks another. Anything not yet translated shows in English.
+
+The translations were written for this project and haven't all been checked
+by native speakers: corrections are very welcome. They live in
+`app/xenia_manager/locale/<language>.json` as `"English": "translation"`
+pairs; keep `{0}`, `{1}`... as they are. After changing on-screen text,
+`python3 tools/i18n_extract.py` updates the English list, and
+`tests/test_i18n.py` lists anything left to translate.
+
 **Console language** is written where each build reads it: Edge's
 `[Console]`, and `xconfig.settings` for current Canary and Netplay (which no
 longer read `[XConfig]`), before each launch.
