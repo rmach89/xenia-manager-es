@@ -11,9 +11,23 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-import pygame
+# Before pygame loads: no "Hello from the pygame community" greeting, and the
+# window introduces itself as Xenia Manager (taskbar / dock name and grouping;
+# X11 WM_CLASS matches StartupWMClass in the .desktop files), not "pygame".
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+os.environ.setdefault("SDL_APP_NAME", "Xenia Manager")
+os.environ.setdefault("SDL_VIDEO_X11_WMCLASS", "xenia-manager")
+os.environ.setdefault("SDL_VIDEO_WAYLAND_WMCLASS", "xenia-manager")
 
-from .. import i18n
+import pygame  # noqa: E402
+
+from .. import i18n  # noqa: E402
+
+log = logging.getLogger("xenia_manager.ui")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+# installed: <app>/xenia_manager/ui -> <app>/assets; from the repo: app/xenia_manager/ui -> assets
+ICON_PATHS = [os.path.join(_HERE, "..", "..", "assets", "icon.png"),
+              os.path.join(_HERE, "..", "..", "..", "assets", "icon.png")]
 
 # ---- actions -----------------------------------------------------------------
 UP, DOWN, LEFT, RIGHT, ACCEPT, BACK, OPTIONS, PAGE_UP, PAGE_DOWN, QUIT = (
@@ -266,17 +280,13 @@ class Task(Dialog):
 class App:
     def __init__(self, title: str, bigscreen: bool):
         os.environ.setdefault("SDL_VIDEO_ALLOW_SCREENSAVER", "0")
-        pygame.display.init()
         pygame.font.init()
         pygame.joystick.init()
         self.bigscreen = bigscreen
-        if bigscreen:
-            self.surf = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-            pygame.mouse.set_visible(False)
-        else:
-            self.surf = pygame.display.set_mode((1280, 760), pygame.RESIZABLE)
-        pygame.display.set_caption(title)
         self.title = title
+        self._open_window()
+        if bigscreen:
+            pygame.mouse.set_visible(False)
         self.stack: list[Screen] = []
         self.dialog: Optional[Dialog] = None
         self.running = True
@@ -350,18 +360,29 @@ class App:
         if self.stack and self.dialog is None:
             self.stack[-1].on_resume()
 
+    def _open_window(self) -> None:
+        """Name and icon first, then the window: it never shows up as "pygame"."""
+        pygame.display.init()
+        pygame.display.set_caption(self.title)
+        for path in ICON_PATHS:
+            if os.path.isfile(path):
+                try:
+                    pygame.display.set_icon(pygame.image.load(path))
+                except (pygame.error, OSError) as e:
+                    log.debug("window icon: %s", e)
+                break
+        if self.bigscreen:
+            self.surf = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            self.surf = pygame.display.set_mode((1280, 760), pygame.RESIZABLE)
+
     def run_external(self, fn: Callable[[], Any]) -> Any:
         """Hand the screen to another program (e.g. Xenia Netplay), then come back."""
         pygame.display.quit()
         try:
             rc = fn()
         finally:
-            pygame.display.init()
-            if self.bigscreen:
-                self.surf = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-            else:
-                self.surf = pygame.display.set_mode((1280, 760), pygame.RESIZABLE)
-            pygame.display.set_caption(self.title)
+            self._open_window()
             self.images.clear()
             self._fonts()
         return rc

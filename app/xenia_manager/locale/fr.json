@@ -404,6 +404,7 @@
  "The installer and updater get through when GitHub's archive downloads fail, and say why when nothing works.": "L'installeur et la mise à jour aboutissent même quand les téléchargements d'archives GitHub échouent, et expliquent pourquoi quand rien ne fonctionne.",
  "The installer failed.": "L'installeur a échoué.",
  "The optimized settings for this game are empty.": "Les paramètres optimisés de ce jeu sont vides.",
+ "The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).": "La fenêtre s'appelle Xenia Manager, avec sa propre icône, dès son ouverture (elle apparaissait brièvement comme pygame).",
  "There are no community optimized settings for this game yet.": "Pas encore de paramètres optimisés de la communauté pour ce jeu.",
  "There's already a profile called {0}.": "Un profil nommé {0} existe déjà.",
  "These were made for a different version of {0} and will be deleted:\n{1}": "Celles-ci ont été faites pour une autre version de {0} et seront supprimées :\n{1}",

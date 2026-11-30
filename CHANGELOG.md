@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.12.1
+- The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).
+
 ## 1.12.0
 - **Xenia Manager in Spanish, French, Portuguese (Brazil), Italian and German.** It follows the system language set in EmulationStation; Language on the main screen changes it.
 

@@ -37,6 +37,7 @@ class _Display:
     def quit(self): pass
     def set_mode(self, size, *a): return Surface((1280, 720) if size == (0, 0) else size)
     def set_caption(self, *a): pass
+    def set_icon(self, *a): pass
     def flip(self): pass
 
 
@@ -103,3 +104,7 @@ draw, mouse, image, transform, time = _Draw(), _Mouse(), _Image(), _Transform(),
 
 
 def quit(): pass
+
+
+class error(Exception):
+    pass

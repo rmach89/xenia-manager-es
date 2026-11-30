@@ -404,6 +404,7 @@
  "The installer and updater get through when GitHub's archive downloads fail, and say why when nothing works.": "",
  "The installer failed.": "",
  "The optimized settings for this game are empty.": "",
+ "The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).": "",
  "There are no community optimized settings for this game yet.": "",
  "There's already a profile called {0}.": "",
  "These were made for a different version of {0} and will be deleted:\n{1}": "",
