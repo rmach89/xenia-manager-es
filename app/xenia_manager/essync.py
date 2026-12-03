@@ -53,13 +53,22 @@ class Link:
     builds: frozenset            # builds whose launcher reads this key
     enc: Callable[[Any], str] = str
     dec: Callable[[str], Any] = str
+    xm_applies: bool = False     # no host launcher reads it: Xenia Manager applies it at launch
 
 
-def _l(key: str, builds: set[str], kind: str = "str") -> Link:
+def _l(key: str, builds: set[str], kind: str = "str", xm_applies: bool = False) -> Link:
     enc, dec = {"bool": (_bool_enc, _bool_dec), "int": (str, _int_dec), "api": (_api_enc, _api_dec),
                 "float": (lambda v: str(float(v)), lambda s: float(s)),
+                "bool01": (lambda v: "1" if v else "0", _bool_dec),
                 "str": (str, lambda s: s.strip())}[kind]
-    return Link(key, frozenset(builds), enc, dec)
+    return Link(key, frozenset(builds), enc, dec, xm_applies)
+
+
+# Netplay's own options, added to EmulationStation's Advanced options by esmenu.py
+_NETPLAY_OWN = {
+    "Live.network_mode": [_l("xenia_netplay_network_mode", {"xenia-netplay"}, "int", xm_applies=True)],
+    "Live.upnp": [_l("xenia_netplay_upnp", {"xenia-netplay"}, "bool01", xm_applies=True)],
+}
 
 
 # Batocera: Netplay's plugin builds on Batocera's Xenia Edge setup, so it reads Edge's keys.
@@ -88,6 +97,7 @@ BATOCERA: dict[str, list[Link]] = {
     "GPU.occlusion_query": [_l("xenia_edge_occlusion_query", _BE)],
     "HID.left_stick_deadzone_percentage": [_l("xenia_edge_deadzone_left", _BE, "float")],
     "HID.right_stick_deadzone_percentage": [_l("xenia_edge_deadzone_right", _BE, "float")],
+    **_NETPLAY_OWN,
 }
 
 # HippOS: Edge's launcher reads the Canary keys for VSync, frame rate and API;
@@ -107,6 +117,7 @@ HIPPOS: dict[str, list[Link]] = {
     "Storage.mount_cache": [_l("xenia_cache", _HC, "bool")],
     "UI.show_achievement_notification": [_l("xenia_achievement", _HC, "bool")],
     "XConfig.user_language": [_l("xenia_language", _HC, "int")],
+    **_NETPLAY_OWN,
 }
 
 # Settings that make no sense for a build (it ignores or forces them): never applied there.
@@ -146,7 +157,25 @@ def handled_by_es(dotted: str, build: Optional[str]) -> bool:
         return True
     if build is None or _conf() is None:
         return False
-    return any(build in ln.builds for ln in links(dotted))
+    return any(build in ln.builds and not ln.xm_applies for ln in links(dotted))
+
+
+def xm_applied(rom_name: Optional[str], build: Optional[str], profile: dict[str, Any]) -> dict[str, Any]:
+    """Options EmulationStation holds that no launcher reads for `build`
+    (Netplay's own): Xenia Manager applies them. This game's EmulationStation
+    value, else Xenia Manager's for the game, else EmulationStation's for all."""
+    out: dict[str, Any] = {}
+    for dotted, lns in _table().items():
+        if not any(ln.xm_applies and build in ln.builds for ln in lns):
+            continue
+        v = read(dotted, rom_name, build) if rom_name else None
+        if v is None:
+            v = profile.get(dotted)
+        if v is None:
+            v = read(dotted, None, build)
+        if v is not None:
+            out[dotted] = v
+    return out
 
 
 def needs_profile_copy(dotted: str) -> bool:

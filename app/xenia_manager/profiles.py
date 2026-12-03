@@ -350,6 +350,9 @@ def effective_settings(key: str, arcade: bool = False, build: Optional[str] = No
         return (essync.read(k, rom_name, build) if rom_name else None) is not None \
             or essync.read(k, None, build) is not None
     merged = {k: v for k, v in merged.items() if not leave_to_launcher(k)}
+    if build:
+        # options EmulationStation holds that no launcher reads (Netplay's own)
+        merged.update(essync.xm_applied(rom_name, build, merged))
     if arcade and glob.arcade_license is not None:
         own = game_settings.get(LICENSE_KEY)
         if own is None and rom_name:

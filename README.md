@@ -89,7 +89,9 @@ installer adds a service, `xenia_manager`, which links everything into place on
 | `/userdata/system/.local/lib/python3.X/site-packages/xenia_manager_netplay*` | registers the `xenia-netplay` emulator with batocera-launch |
 | `/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py` | registers the `xenia-netplay` emulator with HippOS (once Netplay is installed) |
 | `/userdata/system/configs/emulationstation/es_systems_xenia-manager.cfg` | Batocera: lists Netplay in EmulationStation's emulator menu (once installed) |
+| `/userdata/system/configs/emulationstation/es_features_xenia-manager.cfg` | Batocera: Netplay's per-game Advanced options |
 | `/userdata/emulators/xenia-netplay/hippos/xenia-netplay.emulator.yml` | HippOS: lists Netplay in EmulationStation's emulator menu |
+| `/userdata/emulators/xenia-netplay/hippos/es_features.cfg` | HippOS: Netplay's per-game Advanced options |
 
 On HippOS the service also runs the launch watcher. Keep it enabled
 (Batocera: **Main menu → System settings → Services**; HippOS: `hippos-services`).
@@ -238,6 +240,14 @@ Neither system file is changed to get it into EmulationStation's menu:
 * **HippOS:** Netplay's folder carries `hippos/xenia-netplay.emulator.yml`, HippOS's
   own way for an emulator in `/userdata/emulators` to join its system list; the
   service has HippOS regenerate the list (`hippos-emulator-integration --force`).
+
+Its per-game **Advanced options** come the same way (`es_features_xenia-manager.cfg`
+on Batocera, `hippos/es_features.cfg` in Netplay's folder on HippOS): the options of
+the build Netplay's launcher builds on (Xenia Edge's on Batocera, Xenia Canary's on
+HippOS, whose keys it reads) plus Netplay's own network mode
+(`xenia_netplay_network_mode`) and UPnP (`xenia_netplay_upnp`). Xenia Manager reads
+and writes the same keys, so a game's settings match in both places; no launcher
+reads Netplay's own two, so Xenia Manager applies them when Netplay starts.
 
 EmulationStation reads the list when it starts. Removing Netplay (or uninstalling
 Xenia Manager) removes it from the menu and switches any game set to Netplay, in

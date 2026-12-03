@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.16.0
+- **Netplay's options in EmulationStation:** a game set to Xenia Netplay has the same per-game Advanced options as the build Netplay builds on (Xenia Edge on Batocera, Xenia Canary on HippOS), plus Netplay's network mode and automatic port forwarding.
+- Those options are shared with Xenia Manager: a change on the game's settings page shows in EmulationStation, and the other way round, per game and for all games.
+
 ## 1.15.0
 - **Xenia Netplay in EmulationStation's emulator menu:** once installed, pick it for a game or for all Xbox 360 games in EmulationStation too. It shows after EmulationStation restarts.
 - Removing Netplay also puts back games that were set to it in EmulationStation's menu.

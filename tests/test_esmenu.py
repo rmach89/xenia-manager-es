@@ -42,6 +42,18 @@ system_list.write_text("""<?xml version="1.0"?>
   </system>
 </systemList>
 """)
+(esmenu.ES_USER_DIR / "es_features.cfg").write_text("""<?xml version="1.0"?>
+<features>
+  <emulator name="xenia-canary"><feature name="X" value="xenia_resolution"/></emulator>
+  <emulator name="xenia-edge" features="videomode">
+    <sharedFeature value="powermode"/>
+    <feature name="WIDESCREEN" value="xenia_edge_widescreen" submenu="GRAPHICS">
+      <choice name="Enabled" value="true"/><choice name="Disabled" value="false"/>
+    </feature>
+    <cores><core name="xenia-edge"/><core name="something-else"/></cores>
+  </emulator>
+</features>
+""")
 check(esmenu.update() == "" and not esmenu.BATOCERA_FILE.exists())      # not installed: nothing
 installed["v"] = True
 check(esmenu.update() == "added")
@@ -71,8 +83,36 @@ check(esmenu.forget_netplay_choices() == 4)
 text = conf.read_text()
 check("xenia-netplay" not in text and 'xbox360["Fable II.iso"].emulator=xenia-edge' in text
       and 'xbox360["Halo 3.iso"].xenia_edge_vsync=1' in text and "system.language=en_US" in text, text)
+# per-game Advanced options: Edge's (what Batocera's Netplay launcher reads) plus Netplay's own
+feats = ET.parse(esmenu.BATOCERA_FEATURES).getroot()
+check(feats.tag == "features" and esmenu.BATOCERA_FEATURES.name.startswith("es_features_"))
+emu = feats.find("emulator")
+check(emu.get("name") == "xenia-netplay" and emu.get("features") == "videomode")
+fvals = [f.get("value") for f in emu.iter("feature")]
+check(fvals == ["xenia_edge_widescreen", "xenia_netplay_network_mode", "xenia_netplay_upnp"], fvals)
+check([c.get("name") for c in emu.iter("core")] == ["xenia-netplay"])
+check([s.get("value") for s in emu.iter("sharedFeature")] == ["powermode"])
+mode = next(f for f in emu.iter("feature") if f.get("value") == "xenia_netplay_network_mode")
+check(mode.get("submenu") == "NETPLAY" and [c.get("value") for c in mode] == ["2", "1", "0"])
+# Xenia Manager and EmulationStation share them, per game and for all games
+from xenia_manager import essync  # noqa: E402
+essync.write("Live.network_mode", "Halo 3.iso", 1)
+essync.write("Live.upnp", "Halo 3.iso", True)
+essync.write("Live.upnp", None, False)
+text = conf.read_text()
+check('xbox360["Halo 3.iso"].xenia_netplay_network_mode=1' in text and
+      'xbox360["Halo 3.iso"].xenia_netplay_upnp=1' in text and "xbox360.xenia_netplay_upnp=0" in text, text)
+check(essync.read("Live.network_mode", "Halo 3.iso", "xenia-netplay") == 1)
+# no launcher reads them, so Xenia Manager applies them for Netplay
+check(not essync.handled_by_es("Live.network_mode", "xenia-netplay"))
+check(essync.handled_by_es("Live.network_mode", "xenia-edge"))            # not for other builds
+check(essync.xm_applied("Halo 3.iso", "xenia-netplay", {}) == {"Live.network_mode": 1, "Live.upnp": True})
+check(essync.xm_applied("Fable II.iso", "xenia-netplay", {"Live.network_mode": 0})
+      == {"Live.network_mode": 0, "Live.upnp": False})                    # game's own, then all games'
+check(essync.xm_applied("Halo 3.iso", "xenia-edge", {}) == {})
 installed["v"] = False
 check(esmenu.update() == "removed" and not esmenu.BATOCERA_FILE.exists() and not esmenu.listed())
+check(not esmenu.BATOCERA_FEATURES.exists())
 # no Xbox 360 system found: nothing written
 installed["v"] = True
 system_list.write_text("<systemList/>")
@@ -96,7 +136,18 @@ echo '</emulators></system></systemList>' >> "{gen}"
 """)
 fake_sync.chmod(0o755)
 esmenu.HIPPOS_SYNC = fake_sync
+hfeat = P.USERDATA / "var-lib-hippos" / "es_features.cfg"
+hfeat.parent.mkdir(parents=True, exist_ok=True)
+hfeat.write_text('<features><emulator name="xenia-canary"><feature name="RES" value="xenia_resolution">'
+                 '<choice name="720p" value="8"/></feature></emulator></features>')
+esmenu.HIPPOS_FEATURE_FILES = (hfeat,)
 check(esmenu.update() == "added", esmenu.HIPPOS_GENERATED)
+frag = ET.parse(esmenu.hippos_features_path()).getroot()
+check(esmenu.hippos_features_path().parent == esmenu.hippos_yml_path().parent)
+check([f.get("value") for f in frag.iter("feature")]
+      == ["xenia_resolution", "xenia_netplay_network_mode", "xenia_netplay_upnp"])
+check(frag.find("emulator").get("name") == "xenia-netplay"
+      and frag.find("emulator/feature").get("submenu") is None)        # Canary's have no submenus
 yml = esmenu.hippos_yml_path()
 check(yml == P.USERDATA / "emulators" / "xenia-netplay" / "hippos" / "xenia-netplay.emulator.yml")
 check("as_core: xenia_netplay" in yml.read_text() and "- name: xbox360" in yml.read_text())
@@ -109,4 +160,5 @@ esmenu.HIPPOS_SYNC = P.USERDATA / "missing"
 check(esmenu.update() == "pending" and esmenu.listed())
 esmenu.HIPPOS_SYNC = fake_sync
 check(esmenu.update() == "removed" and not esmenu.listed())
+check(not esmenu.hippos_features_path().exists())
 print(f"all {ok} EmulationStation menu checks passed")
