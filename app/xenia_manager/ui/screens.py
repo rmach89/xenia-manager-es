@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .. import autologin, discs, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
+from .. import autologin, discs, esmenu, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
 from .. import platform as P
 from .core import App, Item, Screen, log, pygame
 
@@ -1512,6 +1512,10 @@ class NetplayScreen(Screen):
                      hint="Or choose it per game: game page > Xenia build."),
                 Item("Emulator link", self._relink, value=_plugin_state,
                      hint=f"Registers Netplay as an emulator with {os_label}. Select to re-link now."),
+                Item("In EmulationStation's emulator menu", self._relink,
+                     value=lambda: "Yes" if esmenu.listed() else "After a restart",
+                     hint="Pick Xenia Netplay for a game in EmulationStation too (Edit this game / "
+                          "Advanced system options > Emulator). EmulationStation reads the list when it starts."),
             ]
             self.items.append(Item("Remove Xenia Netplay", lambda: app.confirm(
                 "Remove Netplay", "Delete Xenia Netplay? Your saves, DLC and updates are kept.",
@@ -1527,7 +1531,8 @@ class NetplayScreen(Screen):
             extra = ("\n\nWarning: this system is missing " + ", ".join(missing) +
                      ", so Netplay may not start.") if missing else ""
             self.app.message("Netplay installed",
-                             f"Xenia Netplay {tag} (Linux) is installed. Choose it per game (game page > Xenia build) "
+                             f"Xenia Netplay {tag} (Linux) is installed. Choose it in EmulationStation's emulator "
+                             "menu (after EmulationStation restarts), per game here (game page > Xenia build) "
                              "or for every game on this screen, then start games from EmulationStation as usual."
                              + extra)
         self.app.task("Installing Xenia Netplay", work, done)

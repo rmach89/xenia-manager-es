@@ -88,6 +88,8 @@ installer adds a service, `xenia_manager`, which links everything into place on
 | `/userdata/system/.local/share/applications/xenia-manager*.desktop` | F1 / desktop menu entries |
 | `/userdata/system/.local/lib/python3.X/site-packages/xenia_manager_netplay*` | registers the `xenia-netplay` emulator with batocera-launch |
 | `/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py` | registers the `xenia-netplay` emulator with HippOS (once Netplay is installed) |
+| `/userdata/system/configs/emulationstation/es_systems_xenia-manager.cfg` | Batocera: lists Netplay in EmulationStation's emulator menu (once installed) |
+| `/userdata/emulators/xenia-netplay/hippos/xenia-netplay.emulator.yml` | HippOS: lists Netplay in EmulationStation's emulator menu |
 
 On HippOS the service also runs the launch watcher. Keep it enabled
 (Batocera: **Main menu → System settings → Services**; HippOS: `hippos-services`).
@@ -223,11 +225,23 @@ old Wine files are cleaned up.
   Manager adds the game's profile, and Netplay starts natively the way HippOS starts
   Xenia Edge. **Play with Xenia Netplay now** on the game page also works.
 
-Pick it per game (game page → **Xenia build**) or for every game (**Use Netplay for
-every Xbox 360 game**), then start games from EmulationStation. EmulationStation's
-own emulator menu doesn't list Netplay (that list comes from a read-only system
-file), so choose it in Xenia Manager. Removing Netplay (or uninstalling Xenia
-Manager) switches any game set to Netplay back to the system default.
+Pick it in EmulationStation's own emulator menu (per game or for the whole Xbox 360
+system), per game in Xenia Manager (game page → **Xenia build**) or for every game
+(**Use Netplay for every Xbox 360 game**), then start games from EmulationStation.
+Neither system file is changed to get it into EmulationStation's menu:
+
+* **Batocera:** EmulationStation merges `es_systems_*.cfg` files from
+  `/userdata/system/configs/emulationstation`. Xenia Manager writes
+  `es_systems_xenia-manager.cfg` there with the system's own Xbox 360 emulators
+  (copied each time the service starts, so OS updates are picked up) plus
+  `xenia-netplay`.
+* **HippOS:** Netplay's folder carries `hippos/xenia-netplay.emulator.yml`, HippOS's
+  own way for an emulator in `/userdata/emulators` to join its system list; the
+  service has HippOS regenerate the list (`hippos-emulator-integration --force`).
+
+EmulationStation reads the list when it starts. Removing Netplay (or uninstalling
+Xenia Manager) removes it from the menu and switches any game set to Netplay, in
+either menu, back to the system default.
 
 ### Choosing a Xenia build per game
 

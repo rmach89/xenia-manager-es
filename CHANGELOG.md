@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.15.0
+- **Xenia Netplay in EmulationStation's emulator menu:** once installed, pick it for a game or for all Xbox 360 games in EmulationStation too. It shows after EmulationStation restarts.
+- Removing Netplay also puts back games that were set to it in EmulationStation's menu.
+
 ## 1.14.0
 - **Games on more than one disc** show as one game, with Discs on its page. Play asks which disc to start; settings, patches, updates, saves and play time are shared, and EmulationStation's options for the game are set on every disc.
 - When a game asks for the next disc, Xenia Edge lists all of its discs to pick from with the controller.

@@ -9,6 +9,7 @@ app/xenia_manager/autologin.py
 app/xenia_manager/cli.py
 app/xenia_manager/content.py
 app/xenia_manager/discs.py
+app/xenia_manager/esmenu.py
 app/xenia_manager/essync.py
 app/xenia_manager/fonts.py
 app/xenia_manager/gamer.py

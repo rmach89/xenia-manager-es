@@ -239,7 +239,21 @@ def install(channel: str = "stable", progress=None) -> str:
     n.marker.write_text(json.dumps({"version": tag, "channel": channel, "platform": "linux",
                                     "installed": int(time.time()), "missing_libs": missing}))
     link_hippos_launcher()
+    _update_es_menu()
     return tag
+
+
+def _update_es_menu() -> str:
+    """List (or stop listing) Netplay in EmulationStation's emulator menu."""
+    try:
+        from . import esmenu
+        r = esmenu.update()
+        if r:
+            log.info("EmulationStation emulator menu: Netplay %s", r)
+        return r
+    except Exception as e:  # never fail an install over the menu
+        log.warning("EmulationStation emulator menu: %s", e)
+        return ""
 
 
 def _prepare_home(n: P.NetplayPaths) -> None:
@@ -262,6 +276,13 @@ def uninstall() -> None:
             profiles.save(prof)
             if prof.rom:
                 profiles.set_game_emulator(Path(prof.rom).name, None)
+    # games set to Netplay in EmulationStation's own menu, and the menu entry
+    try:
+        from . import esmenu
+        esmenu.forget_netplay_choices()
+    except Exception as e:
+        log.warning("EmulationStation choices: %s", e)
+    _update_es_menu()
 
 
 def download_patches(progress=None) -> int:

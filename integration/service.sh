@@ -97,13 +97,17 @@ case "$1" in
     start)
         do_link
         PYTHONPATH="${APP_DIR}" python3 -m xenia_manager recover >/dev/null 2>&1
+        # Xenia Netplay in EmulationStation's emulator menu (when installed)
+        PYTHONPATH="${APP_DIR}" python3 -m xenia_manager.esmenu >>"${LOGS_DIR}/xenia-manager.log" 2>&1
         [ "${OS}" = hippos ] && start_watcher
         ;;
     stop)
         stop_watcher
         ;;
     restart)
-        stop_watcher; do_link; [ "${OS}" = hippos ] && start_watcher
+        stop_watcher; do_link
+        PYTHONPATH="${APP_DIR}" python3 -m xenia_manager.esmenu >>"${LOGS_DIR}/xenia-manager.log" 2>&1
+        [ "${OS}" = hippos ] && start_watcher
         ;;
     unlink)
         stop_watcher; do_unlink
