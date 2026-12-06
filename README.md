@@ -49,7 +49,12 @@ To install a specific release: `curl -fsSL https://raw.githubusercontent.com/rma
 
 ### Batocera Unofficial Add-ons (BUA)
 
-Xenia Manager works as a [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons)
+> **Not in BUA yet.** Xenia Manager has been submitted to BUA as a pull request
+> but isn't in BUA's menu until it's accepted. Until then, install it with the
+> command above; once it's in BUA, the BUA install is the same install, so
+> nothing has to be redone.
+
+Xenia Manager is ready to be a [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons)
 add-on (Game Utilities). BUA's entry runs this installer through a small wrapper
 (`extras/bua/xeniamanager/`, kept here and submitted to BUA), so installing from
 BUA, from the command above or updating from inside Xenia Manager all give the

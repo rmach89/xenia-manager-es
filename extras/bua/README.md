@@ -1,5 +1,10 @@
 # Xenia Manager in Batocera Unofficial Add-ons (BUA)
 
+> **Status: not in BUA yet.** Submitted as a pull request from
+> `rmach89/batocera-unofficial-addons`, branch `add-xenia-manager`. Until BUA
+> accepts it, Xenia Manager doesn't appear in BUA's menu; install it with the
+> command in the main README.
+
 The files BUA's repository needs for a "Xenia Manager" add-on. They live here so
 they stay in step with Xenia Manager's installer.
 
