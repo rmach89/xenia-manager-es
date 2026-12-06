@@ -548,6 +548,7 @@
  "Which disc? - {0}": "Koji disk? - {0}",
  "Who's playing {0}?": "Tko igra {0}?",
  "Who's playing? With more than one gamer profile, pick who signs in before the game starts.": "Tko igra? S više profila igrača, odaberite tko se prijavljuje prije početka igre.",
+ "Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.": "Radi s Batocera Unofficial Add-ons (BUA): instalira se i uklanja bez pitanja, a BUA-in alat za ažuriranje prikazuje instaliranu verziju, uključujući ažuriranja napravljena iz Xenia Managera.",
  "Write your own values into the game's memory. Needs the address and value, e.g. from a patch shared online.": "Upišite vlastite vrijednosti u memoriju igre. Trebaju adresa i vrijednost, npr. iz zakrpe podijeljene na internetu.",
  "Wrong version": "Kriva verzija",
  "X on a backup: delete": "X na kopiji: obriši",

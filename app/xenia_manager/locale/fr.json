@@ -548,6 +548,7 @@
  "Which disc? - {0}": "Quel disque ? - {0}",
  "Who's playing {0}?": "Qui joue à {0} ?",
  "Who's playing? With more than one gamer profile, pick who signs in before the game starts.": "Qui joue ? Avec plusieurs profils de joueur, choisissez qui se connecte avant le début du jeu.",
+ "Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.": "Fonctionne avec Batocera Unofficial Add-ons (BUA) : s'installe et se désinstalle sans questions, et le gestionnaire de mises à jour de BUA affiche la version installée, y compris les mises à jour faites depuis Xenia Manager.",
  "Write your own values into the game's memory. Needs the address and value, e.g. from a patch shared online.": "Écrivez vos propres valeurs dans la mémoire du jeu. Il faut l'adresse et la valeur, par exemple d'un patch partagé en ligne.",
  "Wrong version": "Mauvaise version",
  "X on a backup: delete": "X sur une sauvegarde : supprimer",

@@ -1,0 +1,9 @@
+{
+  "name": "Xenia Manager",
+  "description": "Manage Xbox 360 DLC, title updates, patches, per-game settings, saves and Xenia Netplay.",
+  "categories": [
+    "Game Utilities"
+  ],
+  "install": "curl -L https://github.com/batocera-unofficial-addons/batocera-unofficial-addons/raw/refs/heads/main/xeniamanager/xeniamanager.sh | bash",
+  "uninstall": "curl -Ls https://github.com/batocera-unofficial-addons/batocera-unofficial-addons/raw/refs/heads/main/xeniamanager/xeniamanager_uninstall.sh | bash"
+}

@@ -47,6 +47,24 @@ curl -fsSL https://raw.githubusercontent.com/rmach89/xenia-manager-es/main/insta
 
 To install a specific release: `curl -fsSL https://raw.githubusercontent.com/rmach89/xenia-manager-es/main/install.sh | XM_REF=v1.1.0 bash`.
 
+### Batocera Unofficial Add-ons (BUA)
+
+Xenia Manager works as a [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons)
+add-on (Game Utilities). BUA's entry runs this installer through a small wrapper
+(`extras/bua/xeniamanager/`, kept here and submitted to BUA), so installing from
+BUA, from the command above or updating from inside Xenia Manager all give the
+same install:
+
+* **BUA's Updater** shows the installed version and offers an update when the
+  main branch has a higher one. The installer supports BUA's
+  `BUA_REGISTRATION_ONLY` check and reports what it installed with
+  `bua_register`. The installed version is read from
+  `/userdata/system/xenia-manager/bua-version.json`, which every install writes,
+  so updates made from inside Xenia Manager count too.
+* **BUA's uninstall** runs Xenia Manager's own uninstaller (`--yes`): profiles,
+  save backups and the drop folder are kept, as with any uninstall.
+* Nothing asks a question during a BUA install or uninstall.
+
 ## Updating
 
 * In the app: **Check for updates** on the home screen (it also checks quietly

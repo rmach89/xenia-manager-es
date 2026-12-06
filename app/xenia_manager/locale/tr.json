@@ -548,6 +548,7 @@
  "Which disc? - {0}": "Hangi disk? - {0}",
  "Who's playing {0}?": "{0} oyununu kim oynuyor?",
  "Who's playing? With more than one gamer profile, pick who signs in before the game starts.": "Kim oynuyor? Birden fazla oyuncu profili varsa, oyun başlamadan önce kimin oturum açacağını seçin.",
+ "Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.": "Batocera Unofficial Add-ons (BUA) ile çalışır: soru sormadan kurulur ve kaldırılır, BUA'nın güncelleyicisi de Xenia Manager içinden yapılan güncellemeler dahil kurulu sürümü gösterir.",
  "Write your own values into the game's memory. Needs the address and value, e.g. from a patch shared online.": "Oyunun belleğine kendi değerlerinizi yazın. Adres ve değer gerekir; örneğin internette paylaşılan bir yamadan.",
  "Wrong version": "Yanlış sürüm",
  "X on a backup: delete": "Bir yedekte X: sil",

@@ -20,6 +20,32 @@ INBOX_DIR="${USERDATA}/xbox360-content"
 PORTS_DIR="${USERDATA}/roms/ports"
 PORT_SCRIPT="Xenia Manager.sh"
 
+# ---- Batocera Unofficial Add-ons (BUA) ---------------------------------------
+# BUA's Updater runs this script with BUA_REGISTRATION_ONLY=1 to learn the
+# latest version (nothing is installed then), and gives it bua_register to
+# record what an install put on disk. The installed version is read from
+# bua-version.json, which every install and update writes (Xenia Manager's
+# own updater runs this script too), so BUA sees self-updates. The identity
+# never changes: BUA offers an update only for a higher version number.
+BUA_VERSION_FILE="${APP_DIR}/bua-version.json"
+BUA_IDENTITY="xenia-manager-es:${REF}"
+xm_bua_register() {
+    declare -F bua_register >/dev/null 2>&1 || return 0
+    bua_register "$1" "github_branch" "${REPO%%/*}" "${REPO#*/}" "reinstall" \
+        "json" "${BUA_VERSION_FILE}" "version" "${BUA_IDENTITY}"
+}
+if [ "${BUA_REGISTRATION_ONLY:-0}" = "1" ]; then
+    latest="$(curl -fsSL --max-time 20 \
+        "https://raw.githubusercontent.com/${REPO}/${REF}/app/xenia_manager/__init__.py" 2>/dev/null \
+        | sed -n 's/^__version__ = "\(.*\)"$/\1/p')" || latest=""
+    if [ -z "${latest}" ]; then
+        echo "Could not look up the latest Xenia Manager version." >&2
+        exit 1
+    fi
+    xm_bua_register "${latest}"
+    exit $?
+fi
+
 # colours only in a terminal (the in-app updater shows this output as text)
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     C_OK=$'\033[1;32m'; C_WARN=$'\033[1;33m'; C_ERR=$'\033[1;31m'; C_OFF=$'\033[0m'
@@ -157,6 +183,7 @@ chmod +x "${APP_DIR}.new/bin/xenia-manager" "${APP_DIR}.new/uninstall.sh" "${APP
     "${APP_DIR}.new/integration/desktop/"*.desktop
 VERSION="$(PYTHONPATH="${APP_DIR}.new" python3 -c 'import xenia_manager; print(xenia_manager.__version__)')"
 echo "${VERSION} (${REF})" >"${APP_DIR}.new/VERSION"
+printf '{"version": "%s", "ref": "%s"}\n' "${VERSION}" "${REF}" >"${APP_DIR}.new/bua-version.json"
 rm -rf "${APP_DIR}"
 mv "${APP_DIR}.new" "${APP_DIR}"
 
@@ -208,6 +235,9 @@ fi
 if command -v curl >/dev/null 2>&1; then
     curl -fs -m 3 http://127.0.0.1:1234/reloadgames >/dev/null 2>&1 || true
 fi
+
+# Batocera Unofficial Add-ons: record the installed version (only when BUA runs this)
+xm_bua_register "${VERSION}" || true
 
 say "Xenia Manager ${VERSION} installed."
 cat <<EOF

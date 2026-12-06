@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.1
+- Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.
+
 ## 1.16.0
 - **Netplay's options in EmulationStation:** a game set to Xenia Netplay has the same per-game Advanced options as the build Netplay builds on (Xenia Edge on Batocera, Xenia Canary on HippOS), plus Netplay's network mode and automatic port forwarding.
 - Those options are shared with Xenia Manager: a change on the game's settings page shows in EmulationStation, and the other way round, per game and for all games.

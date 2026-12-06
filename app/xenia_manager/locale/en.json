@@ -548,6 +548,7 @@
  "Which disc? - {0}": "",
  "Who's playing {0}?": "",
  "Who's playing? With more than one gamer profile, pick who signs in before the game starts.": "",
+ "Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.": "",
  "Write your own values into the game's memory. Needs the address and value, e.g. from a patch shared online.": "",
  "Wrong version": "",
  "X on a backup: delete": "",
