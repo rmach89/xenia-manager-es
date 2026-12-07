@@ -87,7 +87,8 @@ def update(ref: Optional[str] = None) -> str:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(script)
-        env = dict(os.environ, XM_REF=ref, NO_COLOR="1")
+        # XM_SELF_UPDATE: keep who uninstalls it (BUA or the F1 uninstaller) as it is
+        env = dict(os.environ, XM_REF=ref, NO_COLOR="1", XM_SELF_UPDATE="1")
         if sha:
             env["XM_ARCHIVE_REF"] = sha          # download exactly that commit
         r = subprocess.run(["bash", path], capture_output=True, text=True, env=env, timeout=600)

@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.2
+- Installed from Batocera Unofficial Add-ons (BUA): the F1 menu has no Xenia Manager Uninstaller, since BUA handles the uninstall.
+
 ## 1.16.1
 - Works with Batocera Unofficial Add-ons (BUA): installs and uninstalls without questions, and BUA's Updater shows the installed version, including updates made from inside Xenia Manager.
 

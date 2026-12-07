@@ -12,6 +12,8 @@
 
 APP_DIR="/userdata/system/xenia-manager"
 DATA_DIR="/userdata/system/configs/xenia-manager"
+BUA_MARKER="${DATA_DIR}/installed-by-bua"
+UNINSTALL_ENTRY="/userdata/system/.local/share/applications/xenia-manager-uninstall.desktop"
 LOGS_DIR="/userdata/system/logs"
 INTEG="${APP_DIR}/integration"
 PIDFILE="/tmp/xenia-manager-watch.pid"
@@ -40,7 +42,9 @@ unlink_ours() {
 links() {
     # target|source
     echo "/userdata/system/.local/share/applications/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
-    echo "/userdata/system/.local/share/applications/xenia-manager-uninstall.desktop|${INTEG}/desktop/xenia-manager-uninstall.desktop"
+    # installed from Batocera Unofficial Add-ons: BUA uninstalls it, no F1 uninstaller
+    [ -f "${BUA_MARKER}" ] || \
+        echo "${UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall.desktop"
     if [ "${OS}" = batocera ]; then
         echo "/userdata/system/scripts/xenia-manager.sh|${INTEG}/batocera-gamestart.sh"
         echo "/userdata/roms/ports/Xenia Manager.sh|${INTEG}/ports-bigscreen.sh"
@@ -65,12 +69,15 @@ do_link() {
     links | while IFS='|' read -r target source; do
         link "${target}" "${source}"
     done
+    [ -f "${BUA_MARKER}" ] && unlink_ours "${UNINSTALL_ENTRY}"
+    return 0
 }
 
 do_unlink() {
     links | while IFS='|' read -r target source; do
         unlink_ours "${target}"
     done
+    unlink_ours "${UNINSTALL_ENTRY}"
     # the user site path depends on the Python version; catch older ones too
     for f in /userdata/system/.local/lib/python3*/site-packages/xenia_manager_netplay*; do
         unlink_ours "$f"

@@ -28,6 +28,7 @@ PORT_SCRIPT="Xenia Manager.sh"
 # own updater runs this script too), so BUA sees self-updates. The identity
 # never changes: BUA offers an update only for a higher version number.
 BUA_VERSION_FILE="${APP_DIR}/bua-version.json"
+BUA_MARKER="${DATA_DIR}/installed-by-bua"
 BUA_IDENTITY="xenia-manager-es:${REF}"
 xm_bua_register() {
     declare -F bua_register >/dev/null 2>&1 || return 0
@@ -209,6 +210,16 @@ SERVICE="${SERVICES_DIR}/xenia_manager"
 say "Installing the xenia_manager service"
 mkdir -p "${SERVICES_DIR}"
 rm -f "${SERVICE}"
+# Who uninstalls it: BUA, when BUA installed it (then the F1 uninstaller entry
+# is left out). Xenia Manager's own updates keep this as it is; a plain install
+# (the curl command) takes it back.
+mkdir -p "${DATA_DIR}"
+if declare -F bua_register >/dev/null 2>&1; then
+    touch "${BUA_MARKER}"
+elif [ "${XM_SELF_UPDATE:-0}" != "1" ]; then
+    rm -f "${BUA_MARKER}"
+fi
+
 ln -s "${APP_DIR}/integration/service.sh" "${SERVICE}"
 chmod +x "${APP_DIR}/integration/service.sh"
 
@@ -247,8 +258,12 @@ cat <<EOF
     - Desktop (F1):     Applications > Xenia Manager
   Drop DLC / title updates in: ${INBOX_DIR}
   Update:    Xenia Manager > Check for updates, or: ${XM} update
-  Uninstall: Xenia Manager > Uninstall, the "Xenia Manager Uninstaller" desktop entry,
-             or: bash ${APP_DIR}/uninstall.sh
+$( if [ -f "${BUA_MARKER}" ]; then
+     echo "  Uninstall: from Batocera Unofficial Add-ons (BUA)"
+   else
+     echo "  Uninstall: Xenia Manager > Uninstall, the \"Xenia Manager Uninstaller\" desktop entry,"
+     echo "             or: bash ${APP_DIR}/uninstall.sh"
+   fi )
 
   Start each Xenia build once from EmulationStation so it creates its config.
   The xenia_manager service keeps everything linked; leave it enabled

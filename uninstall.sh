@@ -85,6 +85,7 @@ fi
 
 echo "==> Removing program files"
 rm -rf "${APP_DIR}"
+rm -f "${DATA_DIR}/installed-by-bua"     # a later plain install has its own uninstaller again
 
 if [ "${PURGE}" -eq 1 ]; then
     if [ -d "${DATA_DIR}/disabled-content" ] && [ -n "$(ls -A "${DATA_DIR}/disabled-content" 2>/dev/null)" ]; then

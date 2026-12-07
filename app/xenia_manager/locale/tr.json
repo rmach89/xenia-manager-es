@@ -232,6 +232,7 @@
  "Install latest nightly build": "En son gece sürümünü kur",
  "Install, update or remove Xenia Netplay (online play, native Linux build).": "Xenia Netplay'i kurun, güncelleyin veya kaldırın (çevrimiçi oyun, yerel Linux sürümü).",
  "Installed": "Kurulu",
+ "Installed from Batocera Unofficial Add-ons (BUA): the F1 menu has no Xenia Manager Uninstaller, since BUA handles the uninstall.": "Batocera Unofficial Add-ons (BUA) ile kurulduysa: F1 menüsünde Xenia Manager kaldırıcısı yoktur, çünkü kaldırma işini BUA yapar.",
  "Installed version": "Kurulu sürüm",
  "Installing Xenia Netplay": "Xenia Netplay kuruluyor",
  "Installing content": "İçerik kuruluyor",

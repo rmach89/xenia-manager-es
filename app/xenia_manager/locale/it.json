@@ -232,6 +232,7 @@
  "Install latest nightly build": "Installa l'ultima build nightly",
  "Install, update or remove Xenia Netplay (online play, native Linux build).": "Installa, aggiorna o rimuovi Xenia Netplay (gioco online, versione Linux nativa).",
  "Installed": "Installato",
+ "Installed from Batocera Unofficial Add-ons (BUA): the F1 menu has no Xenia Manager Uninstaller, since BUA handles the uninstall.": "Installato da Batocera Unofficial Add-ons (BUA): il menu F1 non ha il programma di disinstallazione di Xenia Manager, perché la disinstallazione la gestisce BUA.",
  "Installed version": "Versione installata",
  "Installing Xenia Netplay": "Installazione di Xenia Netplay",
  "Installing content": "Installazione dei contenuti",

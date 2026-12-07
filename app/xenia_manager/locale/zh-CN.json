@@ -232,6 +232,7 @@
  "Install latest nightly build": "安装最新每夜版",
  "Install, update or remove Xenia Netplay (online play, native Linux build).": "安装、更新或删除 Xenia Netplay（联机，原生 Linux 版本）。",
  "Installed": "已安装",
+ "Installed from Batocera Unofficial Add-ons (BUA): the F1 menu has no Xenia Manager Uninstaller, since BUA handles the uninstall.": "通过 Batocera Unofficial Add-ons (BUA) 安装时：F1 菜单中没有 Xenia Manager 卸载程序，因为卸载由 BUA 负责。",
  "Installed version": "已安装版本",
  "Installing Xenia Netplay": "正在安装 Xenia Netplay",
  "Installing content": "正在安装内容",

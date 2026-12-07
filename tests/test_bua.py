@@ -93,4 +93,57 @@ check("\"$local_uninstaller\" --yes" in un and "bash -s -- --yes" in un)
 check((ROOT / "extras/bua/xeniamanager/extra/xeniamanager-logo.png").is_file())
 # BUA's own check that an installer reports its version
 check(re.search(r"^[^#\n]*\bbua_register\b", (ROOT / "extras/bua/xeniamanager/xeniamanager.sh").read_text(), re.M))
+
+# ---- the F1 uninstaller entry: left out when BUA installed it (BUA uninstalls) --------
+def service_run(root: Path, action: str) -> None:
+    """Run the service's link / unlink with /userdata pointed at `root`."""
+    text = (ROOT / "integration/service.sh").read_text().replace("/userdata", str(root))
+    text = text.replace('user_site() {', 'user_site() { return 0; }\n_unused() {', 1)
+    funcs = text[:text.index('case "$1" in')]
+    subprocess.run(["bash", "-c", funcs + f"\nOS=batocera\ndo_{action}\n"], check=True, text=True,
+                   capture_output=True, timeout=60)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    app = root / "system/xenia-manager"
+    (app / "xenia_manager").mkdir(parents=True)
+    desk = app / "integration/desktop"
+    desk.mkdir(parents=True)
+    for n in ("xenia-manager", "xenia-manager-uninstall", "xenia-manager-bigscreen"):
+        (desk / f"{n}.desktop").write_text("[Desktop Entry]\n")
+    apps = root / "system/.local/share/applications"
+    marker = root / "system/configs/xenia-manager/installed-by-bua"
+    # a plain install: both F1 entries
+    service_run(root, "link")
+    check((apps / "xenia-manager.desktop").is_symlink() and (apps / "xenia-manager-uninstall.desktop").is_symlink())
+    # installed from BUA: the uninstaller entry goes, the app entry stays
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    service_run(root, "link")
+    check((apps / "xenia-manager.desktop").is_symlink() and not (apps / "xenia-manager-uninstall.desktop").exists())
+    # unlinking (uninstall) still clears everything
+    marker.unlink()
+    service_run(root, "link")
+    marker.touch()
+    service_run(root, "unlink")
+    check(not (apps / "xenia-manager.desktop").exists() and not (apps / "xenia-manager-uninstall.desktop").exists())
+
+# who sets the marker: a BUA install sets it, Xenia Manager's own update keeps it,
+# a plain install clears it; uninstalling removes it
+src = (ROOT / "install.sh").read_text()
+block = src[src.index("mkdir -p \"${DATA_DIR}\"\nif declare -F bua_register"):]
+block = block[:block.index("fi\n") + 3]
+check(src.index(block) < src.index('bash "${SERVICE}" start'))           # before the service links things
+with tempfile.TemporaryDirectory() as tmp:
+    m = Path(tmp) / "installed-by-bua"
+    base = f'DATA_DIR={tmp}\nBUA_MARKER={m}\n'
+    subprocess.run(["bash"], input=HELPER + base + block, check=True, text=True, timeout=60)
+    check(m.exists())                                                   # BUA install
+    subprocess.run(["bash"], input=base + "export XM_SELF_UPDATE=1\n" + block, check=True, text=True, timeout=60)
+    check(m.exists())                                                   # Xenia Manager's own update
+    subprocess.run(["bash"], input=base + block, check=True, text=True, timeout=60)
+    check(not m.exists())                                               # plain install (curl | bash)
+check('XM_SELF_UPDATE="1"' in (ROOT / "app/xenia_manager/updater.py").read_text())
+check('rm -f "${DATA_DIR}/installed-by-bua"' in (ROOT / "uninstall.sh").read_text())
 print(f"all {ok} BUA checks passed")

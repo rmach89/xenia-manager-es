@@ -67,7 +67,8 @@ same install:
   `/userdata/system/xenia-manager/bua-version.json`, which every install writes,
   so updates made from inside Xenia Manager count too.
 * **BUA's uninstall** runs Xenia Manager's own uninstaller (`--yes`): profiles,
-  save backups and the drop folder are kept, as with any uninstall.
+  save backups and the drop folder are kept, as with any uninstall. A BUA
+  install has no **Xenia Manager Uninstaller** entry in the F1 menu.
 * Nothing asks a question during a BUA install or uninstall.
 
 ## Updating
@@ -423,6 +424,13 @@ bash /userdata/system/xenia-manager/uninstall.sh --purge  # delete profiles too
 
 Uninstalling stops the service, removes every link and removes Xenia Netplay.
 Games, saves, save backups and the system's own Xenia builds are never removed.
+
+**Installed from Batocera Unofficial Add-ons (BUA)?** Uninstall it from BUA. The
+F1 **Xenia Manager Uninstaller** entry isn't added then, since BUA handles the
+uninstall. The installer leaves `installed-by-bua` in
+`/userdata/system/configs/xenia-manager` when BUA runs it. Xenia Manager's own
+updates keep it; installing with the curl command or uninstalling removes it, and
+the F1 uninstaller entry comes back with a plain install.
 
 ## Command line
 
