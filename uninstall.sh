@@ -84,8 +84,17 @@ if [ "${PURGE}" -eq 1 ]; then
 fi
 
 echo "==> Removing program files"
-rm -rf "${APP_DIR}"
-rm -f "${DATA_DIR}/installed-by-bua"     # a later plain install has its own uninstaller again
+rm -rf "${APP_DIR}" 2>/dev/null
+# Files the boot-time service made as root can be left when this runs as a
+# user (HippOS's Content Downloader runs it as hippos, who has sudo)
+if [ -e "${APP_DIR}" ] && [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+    sudo -n rm -rf "${APP_DIR}" 2>/dev/null || true
+fi
+if [ -e "${APP_DIR}" ]; then
+    echo "    Some files in ${APP_DIR} could not be removed (run this as root to finish)."
+fi
+# a later plain install has its own uninstaller again
+rm -f "${DATA_DIR}/installed-by" "${DATA_DIR}/installed-by-bua"
 
 if [ "${PURGE}" -eq 1 ]; then
     if [ -d "${DATA_DIR}/disabled-content" ] && [ -n "$(ls -A "${DATA_DIR}/disabled-content" 2>/dev/null)" ]; then
@@ -105,6 +114,10 @@ if command -v curl >/dev/null 2>&1; then
     curl -fs -m 3 http://127.0.0.1:1234/reloadgames >/dev/null 2>&1 || true
 fi
 
+if [ -e "${APP_DIR}" ]; then
+    echo "==> Xenia Manager was not fully removed."
+    exit 1
+fi
 echo "==> Xenia Manager removed."
 echo "    Save backups (if any) are still in ${USERDATA}/saves/xenia-manager"
 exit 0

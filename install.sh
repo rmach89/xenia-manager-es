@@ -13,6 +13,12 @@ set -euo pipefail
 
 REPO="rmach89/xenia-manager-es"
 REF="${XM_REF:-main}"
+# A release tag (v1.16.3, as HippOS's Content Downloader passes) installs that
+# release; Xenia Manager's own updates then follow main, like every other install.
+case "${REF}" in
+    v[0-9]*) TRACK_REF="main" ;;
+    *)       TRACK_REF="${REF}" ;;
+esac
 USERDATA="/userdata"
 APP_DIR="${USERDATA}/system/xenia-manager"
 DATA_DIR="${USERDATA}/system/configs/xenia-manager"
@@ -28,8 +34,9 @@ PORT_SCRIPT="Xenia Manager.sh"
 # own updater runs this script too), so BUA sees self-updates. The identity
 # never changes: BUA offers an update only for a higher version number.
 BUA_VERSION_FILE="${APP_DIR}/bua-version.json"
-BUA_MARKER="${DATA_DIR}/installed-by-bua"
-BUA_IDENTITY="xenia-manager-es:${REF}"
+# Who uninstalls it when not the F1 uninstaller: "bua" or "hippos-store".
+INSTALLED_BY="${DATA_DIR}/installed-by"
+BUA_IDENTITY="xenia-manager-es:${TRACK_REF}"
 xm_bua_register() {
     declare -F bua_register >/dev/null 2>&1 || return 0
     bua_register "$1" "github_branch" "${REPO%%/*}" "${REPO#*/}" "reinstall" \
@@ -66,6 +73,17 @@ else
     die "This installer is for Batocera or HippOS. No supported system detected."
 fi
 [ -d "${USERDATA}" ] && [ -w "${USERDATA}" ] || die "${USERDATA} is not writable."
+
+# HippOS: the Content Downloader and Xenia Manager's own updates run this as the
+# hippos user. Files an earlier install as root (or the boot-time service) left
+# are taken back with sudo, which that user has without a password.
+if [ "${OS}" = "hippos" ] && [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+    for p in "${APP_DIR}" "${DATA_DIR}" "${USERDATA}/system/logs/xenia-manager-install.log"; do
+        if [ -e "${p}" ] && [ -n "$(find "${p}" ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+            sudo -n chown -hR "$(id -u):$(id -g)" "${p}" 2>/dev/null || true
+        fi
+    done
+fi
 
 # Keep a copy of everything printed in the system log folder.
 LOGS_DIR="${USERDATA}/system/logs"
@@ -183,8 +201,8 @@ find "${APP_DIR}.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
 chmod +x "${APP_DIR}.new/bin/xenia-manager" "${APP_DIR}.new/uninstall.sh" "${APP_DIR}.new/integration/"*.sh \
     "${APP_DIR}.new/integration/desktop/"*.desktop
 VERSION="$(PYTHONPATH="${APP_DIR}.new" python3 -c 'import xenia_manager; print(xenia_manager.__version__)')"
-echo "${VERSION} (${REF})" >"${APP_DIR}.new/VERSION"
-printf '{"version": "%s", "ref": "%s"}\n' "${VERSION}" "${REF}" >"${APP_DIR}.new/bua-version.json"
+echo "${VERSION} (${TRACK_REF})" >"${APP_DIR}.new/VERSION"
+printf '{"version": "%s", "ref": "%s"}\n' "${VERSION}" "${TRACK_REF}" >"${APP_DIR}.new/bua-version.json"
 rm -rf "${APP_DIR}"
 mv "${APP_DIR}.new" "${APP_DIR}"
 
@@ -210,14 +228,20 @@ SERVICE="${SERVICES_DIR}/xenia_manager"
 say "Installing the xenia_manager service"
 mkdir -p "${SERVICES_DIR}"
 rm -f "${SERVICE}"
-# Who uninstalls it: BUA, when BUA installed it (then the F1 uninstaller entry
-# is left out). Xenia Manager's own updates keep this as it is; a plain install
-# (the curl command) takes it back.
+# Who uninstalls it: BUA or HippOS's Content Downloader, when one of them
+# installed it (then the F1 uninstaller entry is left out). Xenia Manager's own
+# updates keep this as it is; a plain install (the curl command) takes it back.
 mkdir -p "${DATA_DIR}"
+if [ -f "${DATA_DIR}/installed-by-bua" ]; then           # 1.16.2's name for it
+    [ -s "${INSTALLED_BY}" ] || echo bua >"${INSTALLED_BY}"
+    rm -f "${DATA_DIR}/installed-by-bua"
+fi
 if declare -F bua_register >/dev/null 2>&1; then
-    touch "${BUA_MARKER}"
+    echo bua >"${INSTALLED_BY}"
+elif [ "${XM_INSTALLED_BY:-}" = "hippos-store" ]; then
+    echo hippos-store >"${INSTALLED_BY}"
 elif [ "${XM_SELF_UPDATE:-0}" != "1" ]; then
-    rm -f "${BUA_MARKER}"
+    rm -f "${INSTALLED_BY}"
 fi
 
 ln -s "${APP_DIR}/integration/service.sh" "${SERVICE}"
@@ -258,8 +282,10 @@ cat <<EOF
     - Desktop (F1):     Applications > Xenia Manager
   Drop DLC / title updates in: ${INBOX_DIR}
   Update:    Xenia Manager > Check for updates, or: ${XM} update
-$( if [ -f "${BUA_MARKER}" ]; then
+$( if [ "$(cat "${INSTALLED_BY}" 2>/dev/null)" = bua ]; then
      echo "  Uninstall: from Batocera Unofficial Add-ons (BUA)"
+   elif [ "$(cat "${INSTALLED_BY}" 2>/dev/null)" = hippos-store ]; then
+     echo "  Uninstall: from the Content Downloader"
    else
      echo "  Uninstall: Xenia Manager > Uninstall, the \"Xenia Manager Uninstaller\" desktop entry,"
      echo "             or: bash ${APP_DIR}/uninstall.sh"

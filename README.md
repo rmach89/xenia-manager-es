@@ -39,13 +39,29 @@ Batocera and HippOS already ship and update those. The one exception is
 
 ## Install
 
+There are three ways to install it. They all run the same installer and give the
+same install, so you can switch between them without reinstalling.
+
+| Way | Systems | Uninstall from |
+|---|---|---|
+| The command below | Batocera, HippOS | Xenia Manager, or the F1 **Xenia Manager Uninstaller** |
+| [Batocera Unofficial Add-ons (BUA)](#batocera-unofficial-add-ons-bua) | Batocera | BUA |
+| [HippOS's Content Downloader](#hippos-content-downloader) | HippOS | the Content Downloader |
+
+When BUA or the Content Downloader installed it, that's where it's uninstalled,
+so the F1 menu has no uninstaller entry.
+
+### The command
+
 On the Batocera / HippOS machine, open a terminal (SSH, or **F1 → Applications → Terminal**) and run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rmach89/xenia-manager-es/main/install.sh | bash
 ```
 
-To install a specific release: `curl -fsSL https://raw.githubusercontent.com/rmach89/xenia-manager-es/main/install.sh | XM_REF=v1.1.0 bash`.
+To install a specific release: `curl -fsSL https://raw.githubusercontent.com/rmach89/xenia-manager-es/main/install.sh | XM_REF=v1.16.3 bash`.
+Installing a release tag installs that release; updates from inside Xenia
+Manager then follow `main` as usual.
 
 ### Batocera Unofficial Add-ons (BUA)
 
@@ -56,9 +72,7 @@ To install a specific release: `curl -fsSL https://raw.githubusercontent.com/rma
 
 Xenia Manager is ready to be a [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons)
 add-on (Game Utilities). BUA's entry runs this installer through a small wrapper
-(`extras/bua/xeniamanager/`, kept here and submitted to BUA), so installing from
-BUA, from the command above or updating from inside Xenia Manager all give the
-same install:
+(`extras/bua/xeniamanager/`, kept here and submitted to BUA):
 
 * **BUA's Updater** shows the installed version and offers an update when the
   main branch has a higher one. The installer supports BUA's
@@ -67,9 +81,34 @@ same install:
   `/userdata/system/xenia-manager/bua-version.json`, which every install writes,
   so updates made from inside Xenia Manager count too.
 * **BUA's uninstall** runs Xenia Manager's own uninstaller (`--yes`): profiles,
-  save backups and the drop folder are kept, as with any uninstall. A BUA
-  install has no **Xenia Manager Uninstaller** entry in the F1 menu.
+  save backups and the drop folder are kept, as with any uninstall.
 * Nothing asks a question during a BUA install or uninstall.
+* The wrapper scripts are GPL-3.0 like the rest of BUA's repository; Xenia
+  Manager itself stays MIT.
+
+### HippOS Content Downloader
+
+> **Not in the Content Downloader yet.** The catalog entry is ready
+> (`extras/hippos/content-catalog-entry.json`) but has to be added to HippOS's
+> catalog (`hippos-linux/hippos-site`, `public/store/content-catalog.json`).
+
+Xenia Manager is a `script` package there, like the catalog's other add-ons by
+rmach89:
+
+* The store installs the **latest release** of this repository: it runs that
+  release's `install.sh` with `XM_REF=<tag>`. `.github/workflows/release.yml`
+  publishes a release (`v<version>`) every time the version changes on `main`;
+  Netplay builds are never marked as the latest release. The entry also pins a
+  reviewed tag and the SHA-256 of its `install.sh`, used when GitHub can't be
+  asked. `python3 tools/hippos_catalog_entry.py` writes the entry for the
+  current version.
+* It runs as the `hippos` user. Files that need root (left by an earlier root
+  install, or by the boot-time service) are handled with `sudo -n`, which that
+  user has; Netplay's EmulationStation menu entry is rebuilt the same way.
+* **Installed** means `/userdata/system/xenia-manager/VERSION` exists; the store
+  uninstalls with `bash /userdata/system/xenia-manager/uninstall.sh --yes`,
+  which exits with an error if the program folder couldn't be removed.
+* x86_64 only (`"arch": "amd64"`).
 
 ## Updating
 
@@ -425,12 +464,12 @@ bash /userdata/system/xenia-manager/uninstall.sh --purge  # delete profiles too
 Uninstalling stops the service, removes every link and removes Xenia Netplay.
 Games, saves, save backups and the system's own Xenia builds are never removed.
 
-**Installed from Batocera Unofficial Add-ons (BUA)?** Uninstall it from BUA. The
-F1 **Xenia Manager Uninstaller** entry isn't added then, since BUA handles the
-uninstall. The installer leaves `installed-by-bua` in
-`/userdata/system/configs/xenia-manager` when BUA runs it. Xenia Manager's own
-updates keep it; installing with the curl command or uninstalling removes it, and
-the F1 uninstaller entry comes back with a plain install.
+**Installed from BUA or HippOS's Content Downloader?** Uninstall it from there.
+The F1 **Xenia Manager Uninstaller** entry isn't added then. The installer
+writes who installed it (`bua` or `hippos-store`) to `installed-by` in
+`/userdata/system/configs/xenia-manager`. Xenia Manager's own updates keep it;
+installing with the curl command or uninstalling removes it, and the F1
+uninstaller entry comes back with a plain install.
 
 ## Command line
 

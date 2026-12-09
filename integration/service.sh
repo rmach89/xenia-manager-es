@@ -12,12 +12,16 @@
 
 APP_DIR="/userdata/system/xenia-manager"
 DATA_DIR="/userdata/system/configs/xenia-manager"
-BUA_MARKER="${DATA_DIR}/installed-by-bua"
+# installed from BUA or HippOS's Content Downloader: that uninstalls it
+INSTALLED_BY="${DATA_DIR}/installed-by"
 UNINSTALL_ENTRY="/userdata/system/.local/share/applications/xenia-manager-uninstall.desktop"
 LOGS_DIR="/userdata/system/logs"
 INTEG="${APP_DIR}/integration"
 PIDFILE="/tmp/xenia-manager-watch.pid"
 export HOME="/userdata/system"
+# This runs as root at boot: no root-owned __pycache__ in the program folder,
+# which the Content Downloader (running as the hippos user) couldn't remove
+export PYTHONDONTWRITEBYTECODE=1
 
 if [ -d /usr/lib/hippos ] || [ -x /usr/bin/hippos ]; then OS=hippos; else OS=batocera; fi
 
@@ -42,8 +46,8 @@ unlink_ours() {
 links() {
     # target|source
     echo "/userdata/system/.local/share/applications/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
-    # installed from Batocera Unofficial Add-ons: BUA uninstalls it, no F1 uninstaller
-    [ -f "${BUA_MARKER}" ] || \
+    # installed from BUA or HippOS's Content Downloader: that uninstalls it, no F1 uninstaller
+    [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
         echo "${UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall.desktop"
     if [ "${OS}" = batocera ]; then
         echo "/userdata/system/scripts/xenia-manager.sh|${INTEG}/batocera-gamestart.sh"
@@ -69,7 +73,7 @@ do_link() {
     links | while IFS='|' read -r target source; do
         link "${target}" "${source}"
     done
-    [ -f "${BUA_MARKER}" ] && unlink_ours "${UNINSTALL_ENTRY}"
+    { [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ]; } && unlink_ours "${UNINSTALL_ENTRY}"
     return 0
 }
 

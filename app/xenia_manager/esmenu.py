@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -213,11 +214,14 @@ def _hippos_listed() -> bool:
 
 
 def hippos_regenerate() -> bool:
-    """Ask HippOS to rebuild its system list (needs root)."""
+    """Ask HippOS to rebuild its system list (needs root: sudo -n when not)."""
     if not HIPPOS_SYNC.is_file():
         return False
+    cmd = [str(HIPPOS_SYNC), "--force"]
+    if os.geteuid() != 0 and shutil.which("sudo"):
+        cmd = ["sudo", "-n"] + cmd          # the hippos user may (passwordless sudo)
     try:
-        r = subprocess.run([str(HIPPOS_SYNC), "--force"], capture_output=True, text=True, timeout=120)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as e:
         log.warning("esmenu: %s", e)
         return False

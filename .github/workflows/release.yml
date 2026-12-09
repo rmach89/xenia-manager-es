@@ -1,0 +1,56 @@
+# Publishes a release (v<version>) whenever __version__ in
+# app/xenia_manager/__init__.py changes on main, with that version's
+# CHANGELOG.md section as notes, and marks it as the latest release.
+#
+# HippOS's Content Downloader installs the latest release (it asks GitHub for
+# /releases/latest and runs that tag's install.sh with XM_REF=<tag>). The
+# Xenia Netplay builds are published with --latest=false, so they never take
+# that place. BUA and the curl command install from main; all three give the
+# same install.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/xenia_manager/__init__.py"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish the release for this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/xenia_manager/__init__.py)
+          [ -n "$version" ] || { echo "No __version__ found"; exit 1; }
+          tag="v$version"
+          if gh release view "$tag" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          # notes: the "## <version>" section of CHANGELOG.md
+          awk -v v="$version" '
+            $0 == "## " v { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Xenia Manager $version" > notes.md
+          {
+            echo
+            echo "Install or update: \`curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash\`,"
+            echo "from Batocera Unofficial Add-ons, or from HippOS's Content Downloader. Xenia Manager > Check for updates also works."
+          } >> notes.md
+          gh release create "$tag" -R "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Xenia Manager $version" --notes-file notes.md --latest

@@ -1,5 +1,10 @@
 # What's new in Xenia Manager
 
+## 1.16.3
+- Ready for HippOS's Content Downloader: it installs the latest release, and when it installed Xenia Manager, the F1 menu has no uninstaller.
+- Every version is also published as a release on GitHub.
+- Uninstalling says so when some files couldn't be removed, instead of reporting success.
+
 ## 1.16.2
 - Installed from Batocera Unofficial Add-ons (BUA): the F1 menu has no Xenia Manager Uninstaller, since BUA handles the uninstall.
 

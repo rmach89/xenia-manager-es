@@ -71,13 +71,13 @@ with tempfile.TemporaryDirectory() as tmp:
     regfile = Path(tmp) / "reg.txt"
     src = (ROOT / "install.sh").read_text()
     funcs = src[src.index("BUA_VERSION_FILE="):src.index('if [ "${BUA_REGISTRATION_ONLY')]
-    script = (HELPER + f"export BUA_REGISTRATION_FILE={regfile}\n" + 'REPO="rmach89/xenia-manager-es"\nREF=main\n'
+    script = (HELPER + f"export BUA_REGISTRATION_FILE={regfile}\n" + 'REPO="rmach89/xenia-manager-es"\nREF=main\nTRACK_REF=main\n'
               + 'APP_DIR=/userdata/system/xenia-manager\n' + funcs + f'xm_bua_register "{VERSION}"\n')
     subprocess.run(["bash"], input=script, check=True, text=True, timeout=60)
     reg = json.loads(regfile.read_text().split("=", 1)[1])
     check(reg["app_version"] == VERSION and reg["update_identity"] == "xenia-manager-es:main")
     # without BUA (plain curl | bash, or Xenia Manager's own updater): nothing happens
-    r = subprocess.run(["bash"], input='REPO="r/x"\nREF=main\nAPP_DIR=/x\n' + funcs + 'xm_bua_register 1.0; echo rc=$?\n',
+    r = subprocess.run(["bash"], input='REPO="r/x"\nREF=main\nTRACK_REF=main\nAPP_DIR=/x\n' + funcs + 'xm_bua_register 1.0; echo rc=$?\n',
                        capture_output=True, text=True, timeout=60)
     check(r.stdout.strip() == "rc=0", r.stdout + r.stderr)
 
@@ -113,37 +113,59 @@ with tempfile.TemporaryDirectory() as tmp:
     for n in ("xenia-manager", "xenia-manager-uninstall", "xenia-manager-bigscreen"):
         (desk / f"{n}.desktop").write_text("[Desktop Entry]\n")
     apps = root / "system/.local/share/applications"
-    marker = root / "system/configs/xenia-manager/installed-by-bua"
+    data = root / "system/configs/xenia-manager"
+    data.mkdir(parents=True)
+    marker = data / "installed-by"
     # a plain install: both F1 entries
     service_run(root, "link")
     check((apps / "xenia-manager.desktop").is_symlink() and (apps / "xenia-manager-uninstall.desktop").is_symlink())
-    # installed from BUA: the uninstaller entry goes, the app entry stays
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.touch()
+    # installed from BUA (or HippOS's Content Downloader): no uninstaller entry, the app entry stays
+    for who in ("bua", "hippos-store"):
+        marker.write_text(who + "\n")
+        service_run(root, "link")
+        check((apps / "xenia-manager.desktop").is_symlink() and not (apps / "xenia-manager-uninstall.desktop").exists(), who)
+        marker.unlink()
+        service_run(root, "link")
+        check((apps / "xenia-manager-uninstall.desktop").is_symlink(), who)
+    # 1.16.2's marker name still counts until the next install renames it
+    (data / "installed-by-bua").touch()
     service_run(root, "link")
-    check((apps / "xenia-manager.desktop").is_symlink() and not (apps / "xenia-manager-uninstall.desktop").exists())
+    check(not (apps / "xenia-manager-uninstall.desktop").exists())
+    (data / "installed-by-bua").unlink()
     # unlinking (uninstall) still clears everything
-    marker.unlink()
     service_run(root, "link")
-    marker.touch()
+    marker.write_text("bua\n")
     service_run(root, "unlink")
     check(not (apps / "xenia-manager.desktop").exists() and not (apps / "xenia-manager-uninstall.desktop").exists())
+check("export PYTHONDONTWRITEBYTECODE=1" in (ROOT / "integration/service.sh").read_text())  # no root-owned caches
 
-# who sets the marker: a BUA install sets it, Xenia Manager's own update keeps it,
-# a plain install clears it; uninstalling removes it
+# who sets the marker: BUA sets "bua", HippOS's Content Downloader "hippos-store",
+# Xenia Manager's own update keeps it, a plain install clears it
 src = (ROOT / "install.sh").read_text()
-block = src[src.index("mkdir -p \"${DATA_DIR}\"\nif declare -F bua_register"):]
-block = block[:block.index("fi\n") + 3]
+block = src[src.index('mkdir -p "${DATA_DIR}"\nif [ -f "${DATA_DIR}/installed-by-bua" ]'):]
+block = block[:block.index("\nfi\n", block.index("elif [ \"${XM_SELF_UPDATE")) + 4]
 check(src.index(block) < src.index('bash "${SERVICE}" start'))           # before the service links things
-with tempfile.TemporaryDirectory() as tmp:
-    m = Path(tmp) / "installed-by-bua"
-    base = f'DATA_DIR={tmp}\nBUA_MARKER={m}\n'
-    subprocess.run(["bash"], input=HELPER + base + block, check=True, text=True, timeout=60)
-    check(m.exists())                                                   # BUA install
-    subprocess.run(["bash"], input=base + "export XM_SELF_UPDATE=1\n" + block, check=True, text=True, timeout=60)
-    check(m.exists())                                                   # Xenia Manager's own update
-    subprocess.run(["bash"], input=base + block, check=True, text=True, timeout=60)
-    check(not m.exists())                                               # plain install (curl | bash)
+
+
+def marker_after(env: str, start: str = None, old: bool = False, helper: bool = False) -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        m = Path(tmp) / "installed-by"
+        if start is not None:
+            m.write_text(start + "\n")
+        if old:
+            (Path(tmp) / "installed-by-bua").touch()
+        text = (HELPER if helper else "") + f"DATA_DIR={tmp}\nINSTALLED_BY={m}\n{env}\n" + block
+        subprocess.run(["bash"], input=text, check=True, text=True, timeout=60)
+        check(not (Path(tmp) / "installed-by-bua").exists())
+        return m.read_text().strip() if m.exists() else ""
+
+
+check(marker_after("", helper=True) == "bua")                                    # BUA install
+check(marker_after("export XM_INSTALLED_BY=hippos-store") == "hippos-store")    # Content Downloader
+check(marker_after("export XM_SELF_UPDATE=1", start="bua") == "bua")            # own update keeps it
+check(marker_after("export XM_SELF_UPDATE=1", start="hippos-store") == "hippos-store")
+check(marker_after("", start="bua") == "")                                       # plain install (curl | bash)
+check(marker_after("export XM_SELF_UPDATE=1", old=True) == "bua")              # 1.16.2's name, renamed
 check('XM_SELF_UPDATE="1"' in (ROOT / "app/xenia_manager/updater.py").read_text())
-check('rm -f "${DATA_DIR}/installed-by-bua"' in (ROOT / "uninstall.sh").read_text())
+check('rm -f "${DATA_DIR}/installed-by" "${DATA_DIR}/installed-by-bua"' in (ROOT / "uninstall.sh").read_text())
 print(f"all {ok} BUA checks passed")

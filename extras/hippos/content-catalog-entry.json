@@ -1,0 +1,31 @@
+{
+  "id": "app-xenia-manager",
+  "name": "Xenia Manager",
+  "description": "Manage Xbox 360 DLC, title updates, patches, per-game settings, saves, gamer profiles and Xenia Netplay with a controller. Settings are shared with EmulationStation. By rmach89.",
+  "category": "apps",
+  "type": "script",
+  "arch": "amd64",
+  "version": "latest",
+  "download_size": 0,
+  "script": {
+    "url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.3/install.sh",
+    "sha256": "f95478f05ab3e369aa0743c0f6a0b5b5c056d842b56de50163d2d678259e96a7",
+    "env": {
+      "XM_REF": "v1.16.3",
+      "XM_INSTALLED_BY": "hippos-store"
+    },
+    "latest": {
+      "repo": "rmach89/xenia-manager-es",
+      "path": "install.sh",
+      "tag_env": "XM_REF"
+    }
+  },
+  "uninstall": [
+    "bash",
+    "/userdata/system/xenia-manager/uninstall.sh",
+    "--yes"
+  ],
+  "installed_path": "/userdata/system/xenia-manager/VERSION",
+  "icon_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.3/assets/icon.png",
+  "preview_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.3/assets/boxart.png"
+}

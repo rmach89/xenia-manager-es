@@ -27,3 +27,8 @@ they stay in step with Xenia Manager's installer.
   supported`, `reinstall_safety: keeps_settings`. `tests/test_bua.py` here runs
   both scripts the way BUA's Updater does.
 * x86_64 only (Xenia only runs there), so no `apps_arm64.json` entry.
+* BUA's rules: contributions need evidence the add-on works (a screenshot or
+  video in the pull request), and BUA's repository is GPL-3.0, so these two
+  scripts are contributed under GPL-3.0 (Xenia Manager itself stays MIT).
+  Their CI checks the app list, the uninstallers (`bash -n`, leftovers),
+  that nothing overwrites `custom.sh`, and update tracking; all pass.
