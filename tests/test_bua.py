@@ -150,6 +150,26 @@ with tempfile.TemporaryDirectory() as tmp:
     check((hip / "xenia-manager.desktop").is_symlink() and not (hip / "xenia-manager-uninstall.desktop").exists())
     service_run(root, "unlink", "hippos")
     check(not (hip / "xenia-manager.desktop").exists())
+    # Xenia Netplay in F1 / the start menu: only while its Linux build is installed
+    (desk / "xenia-netplay.desktop").write_text("[Desktop Entry]\n")
+    marker.unlink(missing_ok=True)
+    np_marker = root / "system/xenia-netplay/.xm-installed"
+    np_marker.parent.mkdir(parents=True)
+    service_run(root, "link")
+    check(not (apps / "xenia-netplay.desktop").exists())
+    np_marker.write_text('{"version": "t", "platform": "linux"}')
+    service_run(root, "link")
+    check((apps / "xenia-netplay.desktop").is_symlink())
+    np_marker.unlink()
+    service_run(root, "link")
+    check(not (apps / "xenia-netplay.desktop").exists())
+    hnp = root / "emulators/xenia-netplay/.xm-installed"
+    hnp.parent.mkdir(parents=True)
+    hnp.write_text('{"version": "t", "platform": "linux"}')
+    service_run(root, "link", "hippos")
+    check((apps / "xenia-netplay.desktop").is_symlink() and (hip / "xenia-netplay.desktop").is_symlink())
+    service_run(root, "unlink", "hippos")
+    check(not (apps / "xenia-netplay.desktop").exists() and not (hip / "xenia-netplay.desktop").exists())
 check("export PYTHONDONTWRITEBYTECODE=1" in (ROOT / "integration/service.sh").read_text())  # no root-owned caches
 
 # who sets the marker: BUA sets "bua", HippOS's Content Downloader "hippos-store",

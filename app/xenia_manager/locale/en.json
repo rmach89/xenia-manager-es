@@ -580,6 +580,7 @@
  "Xenia Netplay": "",
  "Xenia Netplay (Linux) isn't installed. Install it from Xenia Manager > Xenia Netplay.": "",
  "Xenia Netplay in EmulationStation's emulator menu: once installed, pick it for a game or for all Xbox 360 games in EmulationStation too. It shows after EmulationStation restarts.": "",
+ "Xenia Netplay in F1 and the start menu: once installed, open it on its own in a window to sign in, change its settings or open a game from its File menu. Shows in Batocera's F1 menu, BUA's KDE Plasma and HippOS's desktops.": "",
  "Xenia Netplay only. Online play needs an Xbox Live-enabled gamer profile.": "",
  "Xenia Netplay only. Opens the ports online play needs on your router, if it allows it.": "",
  "Xenia Netplay removed": "",

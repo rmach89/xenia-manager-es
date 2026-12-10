@@ -19,6 +19,7 @@ UNINSTALL_ENTRY="/userdata/system/.local/share/applications/xenia-manager-uninst
 # start menu reads /userdata/.local/share/applications, not /userdata/system's
 HIPPOS_APPS="/userdata/.local/share/applications"
 HIPPOS_UNINSTALL_ENTRY="${HIPPOS_APPS}/xenia-manager-uninstall.desktop"
+NETPLAY_ENTRY="xenia-netplay.desktop"
 LOGS_DIR="/userdata/system/logs"
 INTEG="${APP_DIR}/integration"
 PIDFILE="/tmp/xenia-manager-watch.pid"
@@ -59,8 +60,21 @@ unlink_ours() {
     fi
 }
 
+# Xenia Netplay's Linux build installed by Xenia Manager
+netplay_installed() {
+    local marker
+    if [ "${OS}" = hippos ]; then marker=/userdata/emulators/xenia-netplay/.xm-installed
+    else marker=/userdata/system/xenia-netplay/.xm-installed; fi
+    grep -q '"platform": "linux"' "${marker}" 2>/dev/null
+}
+
 links() {
     # target|source
+    # Xenia Netplay in F1 / the desktop's start menu, while it is installed
+    if netplay_installed; then
+        echo "/userdata/system/.local/share/applications/${NETPLAY_ENTRY}|${INTEG}/desktop/${NETPLAY_ENTRY}"
+        [ "${OS}" = hippos ] && echo "${HIPPOS_APPS}/${NETPLAY_ENTRY}|${INTEG}/desktop/${NETPLAY_ENTRY}"
+    fi
     echo "/userdata/system/.local/share/applications/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
     # installed from BUA or HippOS's Content Downloader: that uninstalls it, no F1 uninstaller
     [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
@@ -97,6 +111,10 @@ do_link() {
         unlink_ours "${UNINSTALL_ENTRY}"
         unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
     fi
+    if ! netplay_installed; then
+        unlink_ours "/userdata/system/.local/share/applications/${NETPLAY_ENTRY}"
+        unlink_ours "${HIPPOS_APPS}/${NETPLAY_ENTRY}"
+    fi
     return 0
 }
 
@@ -107,6 +125,8 @@ do_unlink() {
     unlink_ours "${UNINSTALL_ENTRY}"
     unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
     unlink_ours "${HIPPOS_APPS}/xenia-manager.desktop"
+    unlink_ours "/userdata/system/.local/share/applications/${NETPLAY_ENTRY}"
+    unlink_ours "${HIPPOS_APPS}/${NETPLAY_ENTRY}"
     # the user site path depends on the Python version; catch older ones too
     for f in /userdata/system/.local/lib/python3*/site-packages/xenia_manager_netplay*; do
         unlink_ours "$f"

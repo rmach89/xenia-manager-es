@@ -580,6 +580,7 @@
  "Xenia Netplay": "Xenia Netplay",
  "Xenia Netplay (Linux) isn't installed. Install it from Xenia Manager > Xenia Netplay.": "O Xenia Netplay (Linux) não está instalado. Instale em Xenia Manager > Xenia Netplay.",
  "Xenia Netplay in EmulationStation's emulator menu: once installed, pick it for a game or for all Xbox 360 games in EmulationStation too. It shows after EmulationStation restarts.": "Xenia Netplay no menu de emuladores do EmulationStation: depois de instalado, escolha-o para um jogo ou para todos os jogos de Xbox 360 também no EmulationStation. Aparece depois que o EmulationStation reinicia.",
+ "Xenia Netplay in F1 and the start menu: once installed, open it on its own in a window to sign in, change its settings or open a game from its File menu. Shows in Batocera's F1 menu, BUA's KDE Plasma and HippOS's desktops.": "Xenia Netplay no F1 e no menu iniciar: depois de instalado, abra-o sozinho em uma janela para entrar, mudar as configurações ou abrir um jogo pelo menu File. Aparece no menu F1 do Batocera, no KDE Plasma do BUA e nas áreas de trabalho do HippOS.",
  "Xenia Netplay only. Online play needs an Xbox Live-enabled gamer profile.": "Só Xenia Netplay. Jogar online exige um perfil de jogador habilitado para Xbox Live.",
  "Xenia Netplay only. Opens the ports online play needs on your router, if it allows it.": "Só Xenia Netplay. Abre no seu roteador as portas que o jogo online precisa, se ele permitir.",
  "Xenia Netplay removed": "Xenia Netplay removido",

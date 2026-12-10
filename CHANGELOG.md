@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.5
+- **Xenia Netplay in F1 and the start menu:** once installed, open it on its own in a window to sign in, change its settings or open a game from its File menu. Shows in Batocera's F1 menu, BUA's KDE Plasma and HippOS's desktops.
+
 ## 1.16.4
 - On HippOS, Xenia Manager is in the desktop's start menu (KDE Plasma, LXQt and the other desktops), not only on the desktop.
 

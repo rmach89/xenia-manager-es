@@ -149,6 +149,8 @@ installer adds a service, `xenia_manager`, which links everything into place on
 | `/userdata/roms/ports/Xenia Manager.sh` + image | Big Screen mode in Ports (Batocera) |
 | `/userdata/Desktop/xenia-manager.desktop` | Big Screen mode in Desktop Shortcuts (HippOS) |
 | `/userdata/system/.local/share/applications/xenia-manager*.desktop` | F1 / desktop menu entries |
+| `/userdata/.local/share/applications/xenia-manager*.desktop` | HippOS: the desktop's start menu (its desktops use `HOME=/userdata`) |
+| `…/applications/xenia-netplay.desktop` (both folders above) | Xenia Netplay in F1 / the start menu, with Netplay's own icon (once installed) |
 | `/userdata/system/.local/lib/python3.X/site-packages/xenia_manager_netplay*` | registers the `xenia-netplay` emulator with batocera-launch |
 | `/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py` | registers the `xenia-netplay` emulator with HippOS (once Netplay is installed) |
 | `/userdata/system/configs/emulationstation/es_systems_xenia-manager.cfg` | Batocera: lists Netplay in EmulationStation's emulator menu (once installed) |
@@ -280,6 +282,11 @@ screen then shows **Switch to the Linux build**; config and patches are kept, an
 old Wine files are cleaned up.
 
 ### How it starts
+
+* **From the menu:** once installed, **Xenia Netplay** is in Batocera's F1 menu
+  (and BUA's KDE Plasma) and in HippOS's start menu. It opens Netplay on its own,
+  in a window, with the same shared settings, saves and gamer profiles: sign in,
+  change its settings, or open a game from its File menu.
 
 * **Batocera:** Netplay becomes a real Xbox 360 emulator, `xenia-netplay`. A small
   batocera-launch plugin builds on Batocera's native Xenia Edge setup (Vulkan check,

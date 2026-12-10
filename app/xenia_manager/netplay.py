@@ -240,7 +240,42 @@ def install(channel: str = "stable", progress=None) -> str:
                                     "installed": int(time.time()), "missing_libs": missing}))
     link_hippos_launcher()
     _update_es_menu()
+    update_menu_entry()
     return tag
+
+
+# ---- desktop menu entry (F1 on Batocera, the desktops' start menu) -------------------
+
+MENU_ENTRY = "xenia-netplay.desktop"
+
+
+def menu_entry_links() -> list[Path]:
+    """Where the menu entry is linked: F1's apps folder (root's, HOME=/userdata/system;
+    BUA's KDE Plasma reads it too) and, on HippOS, its desktops' (HOME=/userdata)."""
+    links = [P.HOME / ".local/share/applications" / MENU_ENTRY]
+    if P.detect_os() == "hippos":
+        links.append(P.USERDATA / ".local/share/applications" / MENU_ENTRY)
+    return links
+
+
+def update_menu_entry() -> None:
+    """Link the entry while Netplay is installed, remove it otherwise. The
+    service does the same at boot."""
+    source = P.APP_DIR / "integration" / "desktop" / MENU_ENTRY
+    want = installed() and source.is_file()
+    for link in menu_entry_links():
+        try:
+            if want:
+                link.parent.mkdir(parents=True, exist_ok=True)
+                if link.is_symlink() or link.exists():
+                    if link.is_symlink() and os.readlink(link) == str(source):
+                        continue
+                    link.unlink()
+                link.symlink_to(source)
+            elif link.is_symlink() and os.readlink(link).startswith(str(P.APP_DIR) + "/"):
+                link.unlink()
+        except OSError as e:
+            log.warning("menu entry %s: %s", link, e)
 
 
 def _update_es_menu() -> str:
@@ -283,6 +318,7 @@ def uninstall() -> None:
     except Exception as e:
         log.warning("EmulationStation choices: %s", e)
     _update_es_menu()
+    update_menu_entry()
 
 
 def download_patches(progress=None) -> int:
@@ -358,9 +394,9 @@ def base_settings() -> dict[str, Any]:
     }
 
 
-def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool = False) -> Path:
-    """Write Netplay's config for this launch: the host's Xenia settings
-    (when given), Netplay's own saved keys, then this game's profile."""
+def _base_config(base_toml: Optional[Path] = None) -> dict:
+    """Netplay's saved config with the last game's profile undone, the host's
+    Xenia settings (when given) and the settings every launch needs."""
     # Edge may still hold gamer profiles and saves in its own folder: bring
     # them into the shared one first, so Netplay sees them
     from . import sharedcontent
@@ -394,6 +430,13 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool =
     from . import autologin
     if autologin.target() and not str(tomlio.get_path(data, autologin.KEY, "") or ""):
         tomlio.set_path(data, autologin.KEY, autologin.target())
+    return data
+
+
+def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool = False) -> Path:
+    """Write Netplay's config for this launch: the host's Xenia settings
+    (when given), Netplay's own saved keys, then this game's profile."""
+    data = _base_config(base_toml)
     game = library.find(rom)
     # Netplay's launchers read EmulationStation's options for the build they
     # build on (Edge on Batocera, Canary on HippOS); leave those to them.
@@ -426,6 +469,15 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool =
 
 # ---- direct launch (from the app) ------------------------------------------------------
 
+def _host_base_toml() -> Optional[Path]:
+    """The config of the build Netplay builds on (Edge on Batocera, Canary on HippOS)."""
+    if P.detect_os() == "hippos":
+        return P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
+    if P.detect_os() == "batocera":
+        return P.HOME / "configs" / "Xenia" / "xenia-edge.config.toml"
+    return None
+
+
 def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
     exe = exe_path()
     if exe is None or not installed():
@@ -434,14 +486,29 @@ def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:
     if rom.lower().endswith(".xbox360"):
         from . import xbox
         target = str(xbox.resolve_playlist(Path(rom)))
-    base = None
-    if P.detect_os() == "hippos":
-        base = P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
-    elif P.detect_os() == "batocera":
-        base = P.HOME / "configs" / "Xenia" / "xenia-edge.config.toml"
-    cfg = prepare_config(rom, base_toml=base, es_values=True)
+    cfg = prepare_config(rom, base_toml=_host_base_toml(), es_values=True)
     env = dict(os.environ, SDL_JOYSTICK_HIDAPI="0")
     return [str(exe), f"--config={cfg}", target], env
+
+
+def plain_command() -> tuple[list[str], dict[str, str]]:
+    """Netplay on its own, in a window, from the desktop menu (F1, the start
+    menu): to sign in, change settings or open a game from its File menu.
+    Uses the same shared settings as a game launch, without a game's profile."""
+    exe = exe_path()
+    if exe is None or not installed():
+        raise RuntimeError("Xenia Netplay (Linux) isn't installed. Install it from Xenia Manager > Xenia Netplay.")
+    data = _base_config(_host_base_toml())
+    _paths().home.mkdir(parents=True, exist_ok=True)
+    tomlio.save(_paths().toml, data)
+    _undo_file().write_text("{}")     # the last game's profile is undone now
+    env = dict(os.environ, SDL_JOYSTICK_HIDAPI="0")
+    return [str(exe), f"--config={_paths().toml}", "--fullscreen=false"], env
+
+
+def launch_plain() -> int:
+    cmd, env = plain_command()
+    return subprocess.call(cmd, env=env, cwd=str(_paths().home))
 
 
 def launch(rom: str) -> int:

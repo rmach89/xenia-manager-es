@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Xenia Netplay
+Comment=Xenia Netplay on its own, in a window: sign in, settings, or open a game from its File menu
+Exec=/userdata/system/xenia-manager/bin/xenia-manager netplay launch
+Icon=/userdata/system/xenia-manager/assets/netplay-icon.png
+StartupWMClass=xenia_canary_netplay
+Terminal=false
+Categories=Game;batocera.linux;

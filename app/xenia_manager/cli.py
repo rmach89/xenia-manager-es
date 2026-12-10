@@ -105,8 +105,8 @@ def _cmd_netplay(a) -> int:
     elif a.action == "patches":
         print(f"{netplay.download_patches()} Netplay patches downloaded")
     elif a.action == "launch":
-        if not a.rom:
-            raise SystemExit("launch needs a ROM path")
+        if not a.rom:     # Netplay on its own, in a window (the desktop menu entry)
+            return netplay.launch_plain()
         return netplay.launch(a.rom)
     return 0
 
