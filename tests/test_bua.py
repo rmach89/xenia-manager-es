@@ -1,6 +1,7 @@
 """Batocera Unofficial Add-ons (BUA): the installer and BUA's wrapper report
 versions the way BUA's Updater expects. Run:  python3 tests/test_bua.py"""
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -95,12 +96,12 @@ check((ROOT / "extras/bua/xeniamanager/extra/xeniamanager-logo.png").is_file())
 check(re.search(r"^[^#\n]*\bbua_register\b", (ROOT / "extras/bua/xeniamanager/xeniamanager.sh").read_text(), re.M))
 
 # ---- the F1 uninstaller entry: left out when BUA installed it (BUA uninstalls) --------
-def service_run(root: Path, action: str) -> None:
+def service_run(root: Path, action: str, os_name: str = "batocera") -> None:
     """Run the service's link / unlink with /userdata pointed at `root`."""
     text = (ROOT / "integration/service.sh").read_text().replace("/userdata", str(root))
     text = text.replace('user_site() {', 'user_site() { return 0; }\n_unused() {', 1)
     funcs = text[:text.index('case "$1" in')]
-    subprocess.run(["bash", "-c", funcs + f"\nOS=batocera\ndo_{action}\n"], check=True, text=True,
+    subprocess.run(["bash", "-c", funcs + f"\nOS={os_name}\ndo_{action}\n"], check=True, text=True,
                    capture_output=True, timeout=60)
 
 
@@ -137,6 +138,18 @@ with tempfile.TemporaryDirectory() as tmp:
     marker.write_text("bua\n")
     service_run(root, "unlink")
     check(not (apps / "xenia-manager.desktop").exists() and not (apps / "xenia-manager-uninstall.desktop").exists())
+    # HippOS: its desktops (KDE Plasma, LXQt...) run with HOME=/userdata, so the
+    # start menu entry goes in /userdata/.local/share/applications too
+    marker.unlink()
+    hip = root / ".local/share/applications"
+    service_run(root, "link", "hippos")
+    check((hip / "xenia-manager.desktop").is_symlink() and (hip / "xenia-manager-uninstall.desktop").is_symlink())
+    check(os.readlink(hip / "xenia-manager.desktop").endswith("integration/desktop/xenia-manager.desktop"))
+    marker.write_text("hippos-store\n")
+    service_run(root, "link", "hippos")
+    check((hip / "xenia-manager.desktop").is_symlink() and not (hip / "xenia-manager-uninstall.desktop").exists())
+    service_run(root, "unlink", "hippos")
+    check(not (hip / "xenia-manager.desktop").exists())
 check("export PYTHONDONTWRITEBYTECODE=1" in (ROOT / "integration/service.sh").read_text())  # no root-owned caches
 
 # who sets the marker: BUA sets "bua", HippOS's Content Downloader "hippos-store",

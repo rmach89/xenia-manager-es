@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.4
+- On HippOS, Xenia Manager is in the desktop's start menu (KDE Plasma, LXQt and the other desktops), not only on the desktop.
+
 ## 1.16.3
 - Ready for HippOS's Content Downloader: it installs the latest release, and when it installed Xenia Manager, the F1 menu has no uninstaller.
 - Every version is also published as a release on GitHub.

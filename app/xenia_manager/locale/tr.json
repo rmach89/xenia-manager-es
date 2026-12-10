@@ -334,6 +334,7 @@
  "Offline": "Çevrimdışı",
  "Offline profile": "Çevrimdışı profil",
  "On": "Açık",
+ "On HippOS, Xenia Manager is in the desktop's start menu (KDE Plasma, LXQt and the other desktops), not only on the desktop.": "HippOS'ta Xenia Manager artık yalnızca masaüstünde değil, masaüstünün başlat menüsünde de (KDE Plasma, LXQt ve diğer masaüstleri) yer alıyor.",
  "On keeps the picture's shape with black bars; Off stretches it to fill the screen.": "Açık, görüntünün şeklini siyah çubuklarla korur; Kapalı ekranı dolduracak şekilde uzatır.",
  "One update can be on at a time. Matches = made for your copy of the game.": "Aynı anda bir güncelleme açık olabilir. Uyuyor = oyununuzun kopyası için yapılmış.",
  "Online data updated": "Çevrimiçi veriler güncellendi",

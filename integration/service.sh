@@ -15,6 +15,10 @@ DATA_DIR="/userdata/system/configs/xenia-manager"
 # installed from BUA or HippOS's Content Downloader: that uninstalls it
 INSTALLED_BY="${DATA_DIR}/installed-by"
 UNINSTALL_ENTRY="/userdata/system/.local/share/applications/xenia-manager-uninstall.desktop"
+# HippOS's desktops (KDE Plasma, LXQt, ...) run with HOME=/userdata, so their
+# start menu reads /userdata/.local/share/applications, not /userdata/system's
+HIPPOS_APPS="/userdata/.local/share/applications"
+HIPPOS_UNINSTALL_ENTRY="${HIPPOS_APPS}/xenia-manager-uninstall.desktop"
 LOGS_DIR="/userdata/system/logs"
 INTEG="${APP_DIR}/integration"
 PIDFILE="/tmp/xenia-manager-watch.pid"
@@ -29,9 +33,21 @@ user_site() {
     python3 -c 'import site; print(site.getusersitepackages())' 2>/dev/null
 }
 
+# mkdir -p; on HippOS the folders it creates belong to the desktop user
+# (hippos), as this runs as root at boot and the desktop must still be able
+# to add its own menu entries there
+make_dir() {
+    [ -d "$1" ] && return 0
+    make_dir "$(dirname "$1")"
+    mkdir "$1" 2>/dev/null || return 0
+    if [ "${OS}" = hippos ] && [ "$(id -u)" = 0 ] && id hippos >/dev/null 2>&1; then
+        chown hippos:hippos "$1"
+    fi
+}
+
 # "link target source": replace target with a symlink to source
 link() {
-    mkdir -p "$(dirname "$1")"
+    make_dir "$(dirname "$1")"
     if [ -e "$1" ] && [ ! -L "$1" ]; then rm -rf "$1"; fi
     ln -sfn "$2" "$1"
 }
@@ -60,6 +76,10 @@ links() {
         fi
     else
         echo "/userdata/Desktop/xenia-manager.desktop|${INTEG}/desktop/xenia-manager-bigscreen.desktop"
+        # the desktop's start menu (KDE Plasma, LXQt, ...)
+        echo "${HIPPOS_APPS}/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
+        [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
+            echo "${HIPPOS_UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall.desktop"
         # Xenia Netplay as a HippOS emulator (only once Netplay is installed)
         if [ -f /userdata/emulators/xenia-netplay/.xm-installed ]; then
             echo "/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py|${INTEG}/hippos/launcher/xenia_manager_netplay_launcher.py"
@@ -73,7 +93,10 @@ do_link() {
     links | while IFS='|' read -r target source; do
         link "${target}" "${source}"
     done
-    { [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ]; } && unlink_ours "${UNINSTALL_ENTRY}"
+    if [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ]; then
+        unlink_ours "${UNINSTALL_ENTRY}"
+        unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
+    fi
     return 0
 }
 
@@ -82,6 +105,8 @@ do_unlink() {
         unlink_ours "${target}"
     done
     unlink_ours "${UNINSTALL_ENTRY}"
+    unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
+    unlink_ours "${HIPPOS_APPS}/xenia-manager.desktop"
     # the user site path depends on the Python version; catch older ones too
     for f in /userdata/system/.local/lib/python3*/site-packages/xenia_manager_netplay*; do
         unlink_ours "$f"

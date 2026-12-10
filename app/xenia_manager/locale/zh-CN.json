@@ -334,6 +334,7 @@
  "Offline": "离线",
  "Offline profile": "离线档案",
  "On": "开",
+ "On HippOS, Xenia Manager is in the desktop's start menu (KDE Plasma, LXQt and the other desktops), not only on the desktop.": "在 HippOS 上，Xenia Manager 现在会出现在桌面的开始菜单中（KDE Plasma、LXQt 及其他桌面环境），而不只是在桌面上。",
  "On keeps the picture's shape with black bars; Off stretches it to fill the screen.": "开启时用黑边保持画面比例；关闭时拉伸填满屏幕。",
  "One update can be on at a time. Matches = made for your copy of the game.": "同一时间只能开启一个更新。匹配 = 为你的游戏副本制作。",
  "Online data updated": "在线数据已更新",
