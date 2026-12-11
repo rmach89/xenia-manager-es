@@ -233,6 +233,13 @@ def install(channel: str = "stable", progress=None) -> str:
         shutil.rmtree(n.program)
     new.rename(n.program)
     _prepare_home(n)
+    # Netplay's server: never the build's LAN placeholder (see _fix_server)
+    try:
+        data = _load_toml()
+        _fix_server(data)
+        tomlio.save(n.toml, data)
+    except Exception as e:
+        log.warning("Netplay server: %s", e)
     # the Windows build's Wine prefix (HippOS) is no longer needed
     shutil.rmtree(P.USERDATA / "wine-bottles" / "xenia-netplay", ignore_errors=True)
     missing = missing_libraries(n.program / BINARY)
@@ -401,6 +408,84 @@ def base_settings() -> dict[str, Any]:
 NETPLAY_UNSUPPORTED: dict[str, tuple] = {"APU.use_dedicated_xma_thread": (False,)}
 
 
+# The Netplay server. The Linux build's default address is a LAN placeholder:
+# where nothing answers there, Netplay sits on a black screen until the
+# connection times out, then plays without its server. The public server is
+# the first entry of its own api_list (and PUBLIC_SERVER when that is empty).
+BUILD_DEFAULT_SERVER = "192.168.0.1:36000/"
+PUBLIC_SERVER = "https://xenia-netplay-2a0298c0e3f4.herokuapp.com/"
+SERVER_FILE = P.DATA_DIR / "netplay-server"      # a server picked in Xenia Manager
+
+
+def server_list(data: Optional[dict] = None) -> list[str]:
+    """The servers Netplay knows (Live.api_list), public server first if missing."""
+    if data is None:
+        data = _load_toml()
+    raw = tomlio.get_path(data, "Live.api_list", "") or ""
+    found = [x.strip() for x in str(raw).split(",") if x.strip()]
+    return found or [PUBLIC_SERVER]
+
+
+def chosen_server() -> str:
+    """The server picked on the Netplay screen, or "" (automatic)."""
+    try:
+        return SERVER_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def normalize_server(addr: str) -> str:
+    """Netplay adds "v1/..." straight after the address: it must end in "/"."""
+    addr = addr.strip()
+    return addr if not addr or addr.endswith("/") else addr + "/"
+
+
+def set_server(addr: str) -> None:
+    """Remember a server ("" = automatic: the public server, unless Netplay's
+    config already names another one) and write it to Netplay's config."""
+    addr = normalize_server(addr)
+    SERVER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if addr:
+        SERVER_FILE.write_text(addr + "\n")
+    elif SERVER_FILE.exists():
+        SERVER_FILE.unlink()
+    data = _load_toml()
+    if not addr:
+        tomlio.del_path(data, "Live.api_address")
+    _fix_server(data)
+    _paths().home.mkdir(parents=True, exist_ok=True)
+    tomlio.save(_paths().toml, data)
+
+
+def current_server() -> str:
+    data = _load_toml()
+    _fix_server(data)
+    return str(tomlio.get_path(data, "Live.api_address", "") or "")
+
+
+def _fix_server(data: dict) -> dict:
+    """The server Netplay connects to: the one picked in Xenia Manager; else an
+    address the user set in Netplay's config is kept; a missing or empty one,
+    or the build's LAN placeholder, becomes the public server."""
+    picked = chosen_server()
+    if picked:
+        tomlio.set_path(data, "Live.api_address", picked)
+        return data
+    addr = str(tomlio.get_path(data, "Live.api_address", "") or "").strip()
+    if not addr or addr == BUILD_DEFAULT_SERVER:
+        tomlio.set_path(data, "Live.api_address", server_list(data)[0])
+    return data
+
+
+def _load_toml() -> dict:
+    if _paths().toml.is_file():
+        try:
+            return tomlio.load(_paths().toml)
+        except Exception:
+            pass
+    return {}
+
+
 def _drop_unsupported(data: dict) -> dict:
     for key, bad in NETPLAY_UNSUPPORTED.items():
         val = tomlio.get_path(data, key, None)
@@ -446,6 +531,7 @@ def _base_config(base_toml: Optional[Path] = None) -> dict:
     from . import autologin
     if autologin.target() and not str(tomlio.get_path(data, autologin.KEY, "") or ""):
         tomlio.set_path(data, autologin.KEY, autologin.target())
+    _fix_server(data)
     return _drop_unsupported(data)
 
 

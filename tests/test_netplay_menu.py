@@ -100,4 +100,33 @@ src = (HERE.parent / "app/xenia_manager/netplay.py").read_text()
 prep = src[src.index("def prepare_config("):src.index("def _host_base_toml(")]
 check(prep.index("_drop_unsupported(data)") < prep.index("tomlio.save(_paths().toml, data)"))
 
+# ---- the Netplay server: never the build's LAN placeholder -----------------------------
+edge.unlink()
+PUB = netplay.PUBLIC_SERVER
+srv = lambda: tomlio.get_path(tomlio.load(n.toml), "Live.api_address", None)
+for start in (None, "", "192.168.0.1:36000/"):                      # missing, empty, build default
+    live = {"api_list": "https://other.example/, " + PUB + ","}
+    if start is not None:
+        live["api_address"] = start
+    tomlio.save(n.toml, {"Live": live})
+    netplay.plain_command()
+    check(srv() == "https://other.example/", start)                 # first of Netplay's own list
+tomlio.save(n.toml, {"Live": {"api_address": "192.168.0.1:36000/"}})
+netplay.plain_command()
+check(srv() == PUB)                                                  # no list: the public server
+tomlio.save(n.toml, {"Live": {"api_address": "10.0.0.5:36000/"}})
+netplay.plain_command()
+check(srv() == "10.0.0.5:36000/")                                    # the user's own server is kept
+# picked in Xenia Manager: always used, even the placeholder address; "/" added
+netplay.set_server("192.168.0.1:36000")
+check(netplay.chosen_server() == "192.168.0.1:36000/" and srv() == "192.168.0.1:36000/")
+netplay.plain_command()
+check(srv() == "192.168.0.1:36000/" and netplay.current_server() == "192.168.0.1:36000/")
+netplay.set_server("")                                               # back to automatic
+check(netplay.chosen_server() == "" and srv() == PUB)
+# a game launch (prepare_config) goes through the same base config
+src = (HERE.parent / "app/xenia_manager/netplay.py").read_text()
+base = src[src.index("def _base_config("):src.index("def prepare_config(")]
+check("_fix_server(data)" in base)
+
 print(f"all {ok} Netplay menu checks passed")

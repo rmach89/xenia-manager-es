@@ -1469,6 +1469,13 @@ class StatusScreen(Screen):
         ]
 
 
+def _server_label() -> str:
+    if not netplay.chosen_server():
+        addr = netplay.current_server()
+        return "Automatic" if addr in netplay.server_list() or not addr else addr
+    return netplay.chosen_server()
+
+
 class NetplayScreen(Screen):
     title = "Xenia Netplay"
 
@@ -1512,6 +1519,9 @@ class NetplayScreen(Screen):
                      hint="Or choose it per game: game page > Xenia build."),
                 Item("Emulator link", self._relink, value=_plugin_state,
                      hint=f"Registers Netplay as an emulator with {os_label}. Select to re-link now."),
+                Item("Netplay server", self._pick_server, value=_server_label,
+                     hint="Where Netplay finds other players. Automatic uses the public server, "
+                          "or one you set in Netplay's own config."),
                 Item("In EmulationStation's emulator menu", self._relink,
                      value=lambda: "Yes" if esmenu.listed() else "After a restart",
                      hint="Pick Xenia Netplay for a game in EmulationStation too (Edit this game / "
@@ -1536,6 +1546,30 @@ class NetplayScreen(Screen):
                              "or for every game on this screen, then start games from EmulationStation as usual."
                              + extra)
         self.app.task("Installing Xenia Netplay", work, done)
+
+    def _pick_server(self) -> None:
+        app = self.app
+
+        def use(addr: str) -> None:
+            netplay.set_server(addr)
+            app.pop()
+            self.build()
+
+        options = [("Automatic (public server)", lambda: use(""))]
+        for srv in netplay.server_list():
+            options.append((srv, lambda srv=srv: use(srv)))
+
+        def own() -> None:
+            def done(text: str) -> None:
+                if text.strip():
+                    use(text)
+            app.ask_text("Your own server",
+                         "Address and port, e.g. 192.168.1.20:36000", done,
+                         value=netplay.chosen_server(), max_len=60,
+                         allowed=lambda ch: ch.isascii() and (ch.isalnum() or ch in ".:/-_"),
+                         extra=".:/-")
+        options.append(("Your own server...", own))
+        app.push(ChoiceScreen(app, "Netplay server", options))
 
     def _toggle_default(self) -> None:
         prev_file = P.DATA_DIR / "previous-xbox360-emulator"

@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.16.8
+- Fixed: Xenia Netplay sat on a black screen for a long time at every launch and played without its server. Its Linux build points at a placeholder address on your local network; Xenia Manager now sets it to the public Netplay server.
+- Netplay server on the Xenia Netplay screen: automatic (the public server), another server Netplay lists, or your own.
+
 ## 1.16.7
 - Fixed: Xenia Netplay closed right away when opened from F1 or a game on Batocera. Xenia Edge's audio setting "Dedicated XMA thread: Off", which Netplay's Linux build can't start with, is no longer passed on to Netplay.
 - The "Dedicated XMA thread" game setting notes that Xenia Netplay ignores Off.
