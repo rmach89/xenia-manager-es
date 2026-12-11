@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.16.6
+- Fixed: on Batocera 44, Xbox 360 games and the Xenia and Xenia Canary settings tools never started (Xenia Manager's game start helper kept the launcher waiting).
+- Fixed: the Xenia Netplay menu entry from 1.16.5 was missing its files after installing or updating.
+
 ## 1.16.5
 - **Xenia Netplay in F1 and the start menu:** once installed, open it on its own in a window to sign in, change its settings or open a game from its File menu. Shows in Batocera's F1 menu, BUA's KDE Plasma and HippOS's desktops.
 

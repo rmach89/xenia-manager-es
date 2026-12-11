@@ -49,6 +49,7 @@ app/xenia_manager/xbox.py
 app/xenia_manager/xconfigfile.py
 assets/boxart.png
 assets/icon.png
+assets/netplay-icon.png
 integration/batocera-gamestart.sh
 integration/batocera/xenia_manager_netplay-1.0.0.dist-info/METADATA
 integration/batocera/xenia_manager_netplay-1.0.0.dist-info/entry_points.txt
@@ -57,6 +58,7 @@ integration/batocera/xenia_manager_netplay.py
 integration/desktop/xenia-manager-bigscreen.desktop
 integration/desktop/xenia-manager-uninstall.desktop
 integration/desktop/xenia-manager.desktop
+integration/desktop/xenia-netplay.desktop
 integration/hippos/launcher/xenia_manager_netplay_launcher.py
 integration/ports-bigscreen.sh
 integration/service.sh

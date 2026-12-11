@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,21 @@ def _cmd_info(a) -> int:
     return 0
 
 
+def _close_inherited_fds() -> None:
+    """Close every descriptor above stderr this process inherited. The hook and
+    the watcher run in the background as long as a game does; holding a
+    launcher's sockets (Batocera 44's batocera-launch reads a game-start
+    script's output through them and waits for them to close) would stop the
+    launcher from ever starting the emulator."""
+    try:
+        top = os.sysconf("SC_OPEN_MAX")
+    except (ValueError, OSError):
+        top = 1024
+    os.closerange(3, top if top > 3 else 1024)
+
+
 def _cmd_hook(a) -> int:
+    _close_inherited_fds()      # first: before logging opens its file
     from . import hook
     hook.setup_logging("hook")
     hook.recover_stale()
@@ -48,6 +63,7 @@ def _cmd_hook(a) -> int:
 
 
 def _cmd_watch(a) -> int:
+    _close_inherited_fds()
     from . import hook
     hook.watch_forever()
     return 0

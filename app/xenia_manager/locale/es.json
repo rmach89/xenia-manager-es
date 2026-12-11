@@ -180,6 +180,8 @@
  "Finding your Xbox 360 games": "Buscando tus juegos de Xbox 360",
  "Finds this game's {0} on a plugged-in USB drive.": "Busca los {0} de este juego en una unidad USB conectada.",
  "Finds title updates and DLC on a plugged-in USB drive and copies them into Xenia.": "Busca actualizaciones y DLC en una unidad USB conectada y los copia a Xenia.",
+ "Fixed: on Batocera 44, Xbox 360 games and the Xenia and Xenia Canary settings tools never started (Xenia Manager's game start helper kept the launcher waiting).": "Corregido: en Batocera 44, los juegos de Xbox 360 y las herramientas de ajustes de Xenia y Xenia Canary nunca se iniciaban (el asistente de inicio de juego de Xenia Manager dejaba esperando al lanzador).",
+ "Fixed: the Xenia Netplay menu entry from 1.16.5 was missing its files after installing or updating.": "Corregido: a la entrada de menú de Xenia Netplay de la 1.16.5 le faltaban sus archivos tras instalar o actualizar.",
  "Fixes many graphics glitches after a Xenia update or a graphics setting change. The game takes longer to start for a while as shaders are rebuilt.": "Arregla muchos fallos gráficos tras una actualización de Xenia o un cambio de ajustes gráficos. El juego tarda más en arrancar durante un tiempo mientras se recompilan los shaders.",
  "Fixes missing effects in some games; costs performance. Xenia Edge only has on/off: Fast and Full both turn it on.": "Arregla efectos que faltan en algunos juegos; cuesta rendimiento. Xenia Edge solo tiene activado/desactivado: Rápida y Completa lo activan.",
  "Fixes missing models in some Team Ninja games.": "Arregla modelos que faltan en algunos juegos de Team Ninja.",

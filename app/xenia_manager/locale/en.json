@@ -180,6 +180,8 @@
  "Finding your Xbox 360 games": "",
  "Finds this game's {0} on a plugged-in USB drive.": "",
  "Finds title updates and DLC on a plugged-in USB drive and copies them into Xenia.": "",
+ "Fixed: on Batocera 44, Xbox 360 games and the Xenia and Xenia Canary settings tools never started (Xenia Manager's game start helper kept the launcher waiting).": "",
+ "Fixed: the Xenia Netplay menu entry from 1.16.5 was missing its files after installing or updating.": "",
  "Fixes many graphics glitches after a Xenia update or a graphics setting change. The game takes longer to start for a while as shaders are rebuilt.": "",
  "Fixes missing effects in some games; costs performance. Xenia Edge only has on/off: Fast and Full both turn it on.": "",
  "Fixes missing models in some Team Ninja games.": "",

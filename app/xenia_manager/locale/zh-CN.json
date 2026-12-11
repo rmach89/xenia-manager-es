@@ -180,6 +180,8 @@
  "Finding your Xbox 360 games": "正在查找你的 Xbox 360 游戏",
  "Finds this game's {0} on a plugged-in USB drive.": "在插入的 U 盘上查找此游戏的{0}。",
  "Finds title updates and DLC on a plugged-in USB drive and copies them into Xenia.": "在插入的 U 盘上查找游戏更新和 DLC 并复制到 Xenia。",
+ "Fixed: on Batocera 44, Xbox 360 games and the Xenia and Xenia Canary settings tools never started (Xenia Manager's game start helper kept the launcher waiting).": "已修复：在 Batocera 44 上，Xbox 360 游戏以及 Xenia 和 Xenia Canary 的设置工具始终无法启动（Xenia Manager 的游戏启动助手让启动器一直等待）。",
+ "Fixed: the Xenia Netplay menu entry from 1.16.5 was missing its files after installing or updating.": "已修复：1.16.5 中 Xenia Netplay 的菜单项在安装或更新后缺少其文件。",
  "Fixes many graphics glitches after a Xenia update or a graphics setting change. The game takes longer to start for a while as shaders are rebuilt.": "修复 Xenia 更新或更改图形设置后的许多图形问题。在着色器重建期间，游戏启动会慢一段时间。",
  "Fixes missing effects in some games; costs performance. Xenia Edge only has on/off: Fast and Full both turn it on.": "修复部分游戏中缺失的效果；会降低性能。Xenia Edge 只有开/关：快速和完整都会开启。",
  "Fixes missing models in some Team Ninja games.": "修复部分 Team Ninja 游戏中缺失的模型。",
