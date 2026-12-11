@@ -46,9 +46,10 @@ same install, so you can switch between them without reinstalling.
 |---|---|---|
 | The command below | Batocera, HippOS | Xenia Manager, or the F1 **Xenia Manager Uninstaller** |
 | [Batocera Unofficial Add-ons (BUA)](#batocera-unofficial-add-ons-bua) | Batocera | BUA |
+| [SUPER Unofficial Batocera Add-ons (SBUA)](#super-unofficial-batocera-add-ons-sbua) | Batocera | SBUA |
 | [HippOS's Content Downloader](#hippos-content-downloader) | HippOS | the Content Downloader |
 
-When BUA or the Content Downloader installed it, that's where it's uninstalled,
+When BUA, SBUA or the Content Downloader installed it, that's where it's uninstalled,
 so the F1 menu has no uninstaller entry.
 
 ### The command
@@ -85,6 +86,17 @@ add-on (Game Utilities). BUA's entry runs this installer through a small wrapper
 * Nothing asks a question during a BUA install or uninstall.
 * The wrapper scripts are GPL-3.0 like the rest of BUA's repository; Xenia
   Manager itself stays MIT.
+
+### SUPER Unofficial Batocera Add-ons (SBUA)
+
+> **Not in SBUA yet.** Submitted to SBUA as a pull request; until it's accepted,
+> install it with the command above.
+
+[SBUA](https://github.com/KevoBato/sbua) is KevoBato's fork of BUA. Its add-on is
+the same as BUA's (the same `extras/bua/xeniamanager/` files, the same Updater
+and uninstall behaviour); only its menu entry differs
+(`extras/sbua/apps_x86-entry.json`: SBUA's links, the "Utilities" category and
+an "added" date).
 
 ### HippOS Content Downloader
 
