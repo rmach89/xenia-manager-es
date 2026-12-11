@@ -1,5 +1,9 @@
 # What's new in Xenia Manager
 
+## 1.16.7
+- Fixed: Xenia Netplay closed right away when opened from F1 or a game on Batocera. Xenia Edge's audio setting "Dedicated XMA thread: Off", which Netplay's Linux build can't start with, is no longer passed on to Netplay.
+- The "Dedicated XMA thread" game setting notes that Xenia Netplay ignores Off.
+
 ## 1.16.6
 - Fixed: on Batocera 44, Xbox 360 games and the Xenia and Xenia Canary settings tools never started (Xenia Manager's game start helper kept the launcher waiting).
 - Fixed: the Xenia Netplay menu entry from 1.16.5 was missing its files after installing or updating.

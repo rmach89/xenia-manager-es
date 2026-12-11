@@ -394,6 +394,22 @@ def base_settings() -> dict[str, Any]:
     }
 
 
+# Settings Netplay's Linux build can't run with: the value(s) here make it abort
+# (SIGABRT right after listing the Vulkan devices). Edge's config carries
+# [APU] use_dedicated_xma_thread = false, and a game's profile can set it too.
+# Dropped from Netplay's config, so Netplay uses its own default instead.
+NETPLAY_UNSUPPORTED: dict[str, tuple] = {"APU.use_dedicated_xma_thread": (False,)}
+
+
+def _drop_unsupported(data: dict) -> dict:
+    for key, bad in NETPLAY_UNSUPPORTED.items():
+        val = tomlio.get_path(data, key, None)
+        if val is not None and any(val is b or (type(val) is type(b) and val == b) for b in bad):
+            tomlio.del_path(data, key)
+            log.info("Netplay: left out %s = %r (Netplay's Linux build stops with it)", key, val)
+    return data
+
+
 def _base_config(base_toml: Optional[Path] = None) -> dict:
     """Netplay's saved config with the last game's profile undone, the host's
     Xenia settings (when given) and the settings every launch needs."""
@@ -430,7 +446,7 @@ def _base_config(base_toml: Optional[Path] = None) -> dict:
     from . import autologin
     if autologin.target() and not str(tomlio.get_path(data, autologin.KEY, "") or ""):
         tomlio.set_path(data, autologin.KEY, autologin.target())
-    return data
+    return _drop_unsupported(data)
 
 
 def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool = False) -> Path:
@@ -457,6 +473,7 @@ def prepare_config(rom: str, base_toml: Optional[Path] = None, es_values: bool =
         for key in dotted.split("+"):
             prev = tomlio.set_path(data, key, val)
             undo.setdefault(key, "__xm_missing__" if prev is tomlio.MISSING else prev)
+    _drop_unsupported(data)
     _paths().home.mkdir(parents=True, exist_ok=True)
     tomlio.save(_paths().toml, data)
     _undo_file().write_text(json.dumps(undo))

@@ -81,4 +81,23 @@ check(tomlio.get_path(data, "Netplay.api_address", None) == "keep")         # Ne
 check(tomlio.get_path(data, "Storage.content_root", None))                  # shared saves / profiles
 check(json.loads((n.home / netplay.UNDO_NAME).read_text()) == {})
 
+# ---- settings Netplay's Linux build can't start with -----------------------------------
+# Edge's config turns the dedicated XMA thread off: Netplay aborts with that
+edge = P.HOME / "configs/Xenia/xenia-edge.config.toml"
+edge.parent.mkdir(parents=True, exist_ok=True)
+tomlio.save(edge, {"APU": {"use_dedicated_xma_thread": False, "apu": "sdl"}})
+netplay.plain_command()
+data = tomlio.load(n.toml)
+check(tomlio.get_path(data, "APU.use_dedicated_xma_thread", "gone") == "gone")
+check(tomlio.get_path(data, "APU.apu", None) == "sdl")                     # the rest is still copied
+tomlio.save(edge, {"APU": {"use_dedicated_xma_thread": True}})
+netplay.plain_command()
+check(tomlio.get_path(tomlio.load(n.toml), "APU.use_dedicated_xma_thread", None) is True)   # on is fine
+# a game's profile can set it off too
+d = {"APU": {"use_dedicated_xma_thread": False}}
+check(tomlio.get_path(netplay._drop_unsupported(d), "APU.use_dedicated_xma_thread", "gone") == "gone")
+src = (HERE.parent / "app/xenia_manager/netplay.py").read_text()
+prep = src[src.index("def prepare_config("):src.index("def _host_base_toml(")]
+check(prep.index("_drop_unsupported(data)") < prep.index("tomlio.save(_paths().toml, data)"))
+
 print(f"all {ok} Netplay menu checks passed")
