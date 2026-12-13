@@ -75,6 +75,25 @@ def detect_os() -> str:
     return "unknown"
 
 
+@lru_cache(maxsize=1)
+def batocera_launch() -> bool:
+    """Batocera 44's launcher (batocera-launch) is here. Batocera 42 to 43.1
+    start games with configgen's emulatorlauncher, which only knows its own
+    emulators: Netplay can't be an EmulationStation emulator there, and a few
+    options EmulationStation shows on 44 aren't read by the launcher."""
+    forced = os.environ.get("XM_BATOCERA_LAUNCH")
+    if forced is not None:
+        return forced == "1"
+    return detect_os() == "batocera" and shutil.which("batocera-launch") is not None
+
+
+def netplay_in_launcher() -> bool:
+    """Netplay can be picked in EmulationStation and started by the system's
+    launcher (HippOS; Batocera 44+ through the Netplay plugin)."""
+    os_name = detect_os()
+    return os_name == "hippos" or (os_name == "batocera" and batocera_launch())
+
+
 def os_label() -> str:
     return {"batocera": "Batocera", "hippos": "HippOS"}.get(detect_os(), "Unknown OS")
 

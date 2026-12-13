@@ -37,6 +37,17 @@ Xenia Manager does **not** install or update Xenia, Xenia Canary or Xenia Edge;
 Batocera and HippOS already ship and update those. The one exception is
 **Xenia Netplay**, which neither system includes.
 
+## Batocera versions
+
+| Batocera | Xenia, Xenia Canary | Xenia Edge | Xenia Netplay |
+|---|---|---|---|
+| 44 (x86_64 and x86-64-v3) | yes | yes | yes, also in EmulationStation's emulator menu |
+| 42, 43, 43.1 | yes | not in these versions | yes, from a game's page in Xenia Manager and from F1; not in EmulationStation's emulator menu (their game launcher, configgen, can't load extra emulators) |
+
+On 42 to 43.1, Xenia Manager applies the Xenia / Canary scaling and
+anti-aliasing settings itself at launch, as their launcher doesn't read
+EmulationStation's keys for them.
+
 ## Install
 
 There are three ways to install it. They all run the same installer and give the

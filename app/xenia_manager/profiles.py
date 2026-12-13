@@ -196,7 +196,7 @@ def emulator_choices() -> list[tuple[str, Optional[str]]]:
                                              if _system_default() else "System default", None)]
     for v in P.variants():
         if v.key == "xenia-netplay":
-            if P.netplay_paths().marker.exists():
+            if P.netplay_paths().marker.exists() and P.netplay_in_launcher():
                 out.append((EMULATOR_LABELS[v.key], v.key))
         elif v.installed or P.detect_os() == "unknown":
             out.append((EMULATOR_LABELS.get(v.key, v.label), v.key))

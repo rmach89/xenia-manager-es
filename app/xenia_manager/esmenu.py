@@ -150,8 +150,10 @@ def hippos_yml_path() -> Path:
 
 
 def _netplay_installed() -> bool:
+    """Netplay is installed and EmulationStation's launcher can start it
+    (not on Batocera 42 to 43.1: Xenia Manager starts it there itself)."""
     from . import netplay
-    return netplay.installed()
+    return netplay.installed() and P.netplay_in_launcher()
 
 
 # ---- Batocera ------------------------------------------------------------------------

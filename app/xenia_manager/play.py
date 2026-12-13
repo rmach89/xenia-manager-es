@@ -49,6 +49,9 @@ def builds(title_id: Optional[str]) -> list[tuple[str, str]]:
     from . import onlinedata
     order = ["xenia-canary", "xenia-edge", "xenia-netplay", "xenia"]
     have = {key for _, key in profiles.emulator_choices() if key}
+    from . import netplay
+    if netplay.installed():
+        have.add("xenia-netplay")     # Batocera 42 to 43.1: started by Xenia Manager itself
     out = []
     for key in order:
         if key not in have:
@@ -80,8 +83,14 @@ def play(rom: str, profile_xuid: Optional[str] = None, emulator: Optional[str] =
     signs nobody in; None leaves the automatic sign-in as it is."""
     if profile_xuid is not None:
         autologin.choose(profile_xuid)
-    cmd = command(rom, emulator)
     build = emulator or emulator_for(rom)
+    if build == "xenia-netplay" and not P.netplay_in_launcher():
+        # Batocera 42 to 43.1: their launcher can't start Netplay; run it
+        # directly (with the console language, save backup and play time)
+        from . import netplay
+        log.info("play %s with Xenia Netplay, started directly", rom)
+        return netplay.launch(rom)
+    cmd = command(rom, emulator)
     log.info("play %s: %s (build %s)", rom, " ".join(cmd), build or "system default")
     if build == "xenia-netplay":
         # the Netplay plugin prepares everything itself

@@ -1512,21 +1512,30 @@ class NetplayScreen(Screen):
             self.items.append(Item("Download Netplay patches", lambda: app.task(
                 "Downloading Netplay patches", lambda report: netplay.download_patches(),
                 lambda n: app.message("Netplay patches", f"{n} patch files ready. Pick them under a game's Patches."))))
-            self.items += [
-                Item(os_label, header=True),
-                Item("Use Netplay for every Xbox 360 game", self._toggle_default,
-                     value=lambda: "On" if profiles.get_system_emulator() == "xenia-netplay" else "Off",
-                     hint="Or choose it per game: game page > Xenia build."),
-                Item("Emulator link", self._relink, value=_plugin_state,
-                     hint=f"Registers Netplay as an emulator with {os_label}. Select to re-link now."),
-                Item("Netplay server", self._pick_server, value=_server_label,
-                     hint="Where Netplay finds other players. Automatic uses the public server, "
-                          "or one you set in Netplay's own config."),
-                Item("In EmulationStation's emulator menu", self._relink,
-                     value=lambda: "Yes" if esmenu.listed() else "After a restart",
-                     hint="Pick Xenia Netplay for a game in EmulationStation too (Edit this game / "
-                          "Advanced system options > Emulator). EmulationStation reads the list when it starts."),
-            ]
+            self.items.append(Item(os_label, header=True))
+            if P.netplay_in_launcher():
+                self.items += [
+                    Item("Use Netplay for every Xbox 360 game", self._toggle_default,
+                         value=lambda: "On" if profiles.get_system_emulator() == "xenia-netplay" else "Off",
+                         hint="Or choose it per game: game page > Xenia build."),
+                    Item("Emulator link", self._relink, value=_plugin_state,
+                         hint=f"Registers Netplay as an emulator with {os_label}. Select to re-link now."),
+                ]
+            self.items.append(Item("Netplay server", self._pick_server, value=_server_label,
+                                   hint="Where Netplay finds other players. Automatic uses the public server, "
+                                        "or one you set in Netplay's own config."))
+            if P.netplay_in_launcher():
+                self.items.append(Item(
+                    "In EmulationStation's emulator menu", self._relink,
+                    value=lambda: "Yes" if esmenu.listed() else "After a restart",
+                    hint="Pick Xenia Netplay for a game in EmulationStation too (Edit this game / "
+                         "Advanced system options > Emulator). EmulationStation reads the list when it starts."))
+            else:
+                self.items.append(Item(
+                    "In EmulationStation's emulator menu", lambda: None, value="Batocera 44 and later",
+                    hint="This Batocera's game launcher can't start Xenia Netplay, so it isn't in "
+                         "EmulationStation's emulator menu. Play with it from a game's page here "
+                         "(Play with Xenia Netplay) or from F1 > Xenia Netplay."))
             self.items.append(Item("Remove Xenia Netplay", lambda: app.confirm(
                 "Remove Netplay", "Delete Xenia Netplay? Your saves, DLC and updates are kept.",
                 self._remove, "Remove")))

@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.9
+- Batocera 42, 43 and 43.1: Xenia Netplay starts from a game's page in Xenia Manager and from F1 (their game launcher can't start it, so it isn't offered in EmulationStation there), and the scaling and anti-aliasing settings for Xenia and Xenia Canary now take effect.
+
 ## 1.16.8
 - Fixed: Xenia Netplay sat on a black screen for a long time at every launch and played without its server. Its Linux build points at a placeholder address on your local network; Xenia Manager now sets it to the public Netplay server.
 - Netplay server on the Xenia Netplay screen: automatic (the public server), another server Netplay lists, or your own.

@@ -576,9 +576,9 @@ def _host_base_toml() -> Optional[Path]:
     """The config of the build Netplay builds on (Edge on Batocera, Canary on HippOS)."""
     if P.detect_os() == "hippos":
         return P.HIPPOS_EMULATORS / "xenia-canary" / "current" / "xenia-canary.config.toml"
-    if P.detect_os() == "batocera":
+    if P.detect_os() == "batocera" and P.batocera_launch():
         return P.HOME / "configs" / "Xenia" / "xenia-edge.config.toml"
-    return None
+    return None     # Batocera 42 to 43.1: no Edge; Canary there is the Windows build
 
 
 def launch_command(rom: str) -> tuple[list[str], dict[str, str]]:

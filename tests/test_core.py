@@ -15,6 +15,7 @@ from pathlib import Path
 TMP = Path(tempfile.mkdtemp(prefix="xm-test-"))
 os.environ["XM_USERDATA"] = str(TMP)
 os.environ["XM_PLATFORM"] = "batocera"
+os.environ.setdefault("XM_BATOCERA_LAUNCH", "1")   # Batocera 44+ unless a test says otherwise
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from xenia_manager import content, hook, library, patches, profiles, saves, tomlio, xbox  # noqa: E402

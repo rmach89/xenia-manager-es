@@ -149,6 +149,19 @@ def is_shared(dotted: str) -> bool:
     return bool(links(dotted)) and _conf() is not None
 
 
+# EmulationStation keys only Batocera 44's launcher reads; on 42 to 43.1
+# Xenia Manager applies the setting itself at launch.
+BATOCERA_44_ONLY = {"xenia_postprocess_antialiasing", "xenia_postprocess_scaling_and_sharpening"}
+
+
+def _launcher_reads(ln: Link) -> bool:
+    if ln.xm_applies:
+        return False
+    if ln.es_key in BATOCERA_44_ONLY and P.detect_os() == "batocera" and not P.batocera_launch():
+        return False
+    return True
+
+
 def handled_by_es(dotted: str, build: Optional[str]) -> bool:
     """True when the launcher for `build` already applies this setting from
     EmulationStation's key (or the setting doesn't apply to that build), so
@@ -157,7 +170,7 @@ def handled_by_es(dotted: str, build: Optional[str]) -> bool:
         return True
     if build is None or _conf() is None:
         return False
-    return any(build in ln.builds and not ln.xm_applies for ln in links(dotted))
+    return any(build in ln.builds and _launcher_reads(ln) for ln in links(dotted))
 
 
 def xm_applied(rom_name: Optional[str], build: Optional[str], profile: dict[str, Any]) -> dict[str, Any]:
