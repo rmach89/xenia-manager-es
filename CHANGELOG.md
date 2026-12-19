@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.10
+- HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.
+
 ## 1.16.9
 - Batocera 42, 43 and 43.1: Xenia Netplay starts from a game's page in Xenia Manager and from F1 (their game launcher can't start it, so it isn't offered in EmulationStation there), and the scaling and anti-aliasing settings for Xenia and Xenia Canary now take effect.
 

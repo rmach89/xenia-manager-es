@@ -91,9 +91,10 @@ links() {
     else
         echo "/userdata/Desktop/xenia-manager.desktop|${INTEG}/desktop/xenia-manager-bigscreen.desktop"
         # the desktop's start menu (KDE Plasma, LXQt, ...)
-        echo "${HIPPOS_APPS}/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
+        # in Accessories (Categories=Utility), not Games
+        echo "${HIPPOS_APPS}/xenia-manager.desktop|${INTEG}/desktop/xenia-manager-hippos.desktop"
         [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
-            echo "${HIPPOS_UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall.desktop"
+            echo "${HIPPOS_UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall-hippos.desktop"
         # Xenia Netplay as a HippOS emulator (only once Netplay is installed)
         if [ -f /userdata/emulators/xenia-netplay/.xm-installed ]; then
             echo "/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py|${INTEG}/hippos/launcher/xenia_manager_netplay_launcher.py"

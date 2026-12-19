@@ -224,6 +224,7 @@
  "Gets some games past fetch-constant errors.": "Bazı oyunların fetch sabiti hatalarını aşmasını sağlar.",
  "Graphics API": "Grafik API'si",
  "Guide button": "Guide düğmesi",
+ "HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.": "HippOS: Xenia Manager ve kaldırıcısı başlat menüsünde Oyunlar yerine Donatılar klasöründe.",
  "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some games (e.g. Wolfenstein: The New Order).": "Mercek parlamaları, ayıklama ve otomatik pozlamanın nasıl hesaplandığı. Taklit, bazı oyunlardaki donmaları giderir (ör. Wolfenstein: The New Order).",
  "Ignores small stick movement near the centre. Raise it if the stick drifts.": "Merkeze yakın küçük çubuk hareketlerini yok sayar. Çubuk kayıyorsa artırın.",
  "Import": "İçe aktar",

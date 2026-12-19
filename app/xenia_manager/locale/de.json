@@ -224,6 +224,7 @@
  "Gets some games past fetch-constant errors.": "Bringt manche Spiele über Fetch-Konstanten-Fehler hinweg.",
  "Graphics API": "Grafik-API",
  "Guide button": "Guide-Taste",
+ "HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.": "HippOS: Xenia Manager und sein Deinstallationsprogramm liegen im Startmenü unter Zubehör statt unter Spiele.",
  "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some games (e.g. Wolfenstein: The New Order).": "Wie Linsenreflexe, Verdeckung und automatische Belichtung berechnet werden. Unecht behebt Hänger in manchen Spielen (z. B. Wolfenstein: The New Order).",
  "Ignores small stick movement near the centre. Raise it if the stick drifts.": "Ignoriert kleine Stickbewegungen nahe der Mitte. Erhöhe sie, wenn der Stick von selbst driftet.",
  "Import": "Importieren",

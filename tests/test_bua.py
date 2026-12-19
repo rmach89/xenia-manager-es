@@ -144,7 +144,13 @@ with tempfile.TemporaryDirectory() as tmp:
     hip = root / ".local/share/applications"
     service_run(root, "link", "hippos")
     check((hip / "xenia-manager.desktop").is_symlink() and (hip / "xenia-manager-uninstall.desktop").is_symlink())
-    check(os.readlink(hip / "xenia-manager.desktop").endswith("integration/desktop/xenia-manager.desktop"))
+    check(os.readlink(hip / "xenia-manager.desktop").endswith("integration/desktop/xenia-manager-hippos.desktop"))
+    check(os.readlink(hip / "xenia-manager-uninstall.desktop").endswith("xenia-manager-uninstall-hippos.desktop"))
+    # HippOS: in Accessories (Utility), not Games; F1 on Batocera still needs batocera.linux
+    for name in ("xenia-manager-hippos.desktop", "xenia-manager-uninstall-hippos.desktop"):
+        cats = (ROOT / "integration/desktop" / name).read_text().split("Categories=")[1].split("\n")[0]
+        check(cats.split(";")[:-1] == ["Utility"], name)
+    check("batocera.linux" in (ROOT / "integration/desktop/xenia-manager.desktop").read_text())
     marker.write_text("hippos-store\n")
     service_run(root, "link", "hippos")
     check((hip / "xenia-manager.desktop").is_symlink() and not (hip / "xenia-manager-uninstall.desktop").exists())

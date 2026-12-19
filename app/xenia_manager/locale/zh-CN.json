@@ -224,6 +224,7 @@
  "Gets some games past fetch-constant errors.": "帮助部分游戏绕过 fetch 常量错误。",
  "Graphics API": "图形 API",
  "Guide button": "Guide 键",
+ "HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.": "HippOS：Xenia Manager 及其卸载程序现在位于开始菜单的“附件”文件夹，而不是“游戏”。",
  "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some games (e.g. Wolfenstein: The New Order).": "镜头光晕、剔除和自动曝光的计算方式。模拟可修复部分游戏的卡死（例如 Wolfenstein: The New Order）。",
  "Ignores small stick movement near the centre. Raise it if the stick drifts.": "忽略摇杆中心附近的小幅移动。摇杆漂移时调高。",
  "Import": "导入",

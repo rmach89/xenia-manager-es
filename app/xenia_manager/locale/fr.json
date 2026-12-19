@@ -224,6 +224,7 @@
  "Gets some games past fetch-constant errors.": "Permet à certains jeux de passer les erreurs de constantes de fetch.",
  "Graphics API": "API graphique",
  "Guide button": "Bouton Guide",
+ "HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.": "HippOS : Xenia Manager et son programme de désinstallation sont dans le dossier Accessoires du menu de démarrage, et non dans Jeux.",
  "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some games (e.g. Wolfenstein: The New Order).": "Comment sont calculés les reflets, l'occlusion et l'exposition automatique. Factice corrige des blocages dans certains jeux (p. ex. Wolfenstein: The New Order).",
  "Ignores small stick movement near the centre. Raise it if the stick drifts.": "Ignore les petits mouvements du stick près du centre. Augmentez-la si le stick dérive.",
  "Import": "Importer",

@@ -224,6 +224,7 @@
  "Gets some games past fetch-constant errors.": "Pomaže nekim igrama zaobići greške fetch konstanti.",
  "Graphics API": "Grafički API",
  "Guide button": "Tipka Guide",
+ "HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.": "HippOS: Xenia Manager i njegov program za deinstalaciju nalaze se u mapi Pomagala u izborniku Start, a ne u Igrama.",
  "How lens flares, culling and auto-exposure are worked out. Fake fixes hangs in some games (e.g. Wolfenstein: The New Order).": "Kako se izračunavaju odsjaji leće, odbacivanje i automatska ekspozicija. Lažno popravlja zastoje u nekim igrama (npr. Wolfenstein: The New Order).",
  "Ignores small stick movement near the centre. Raise it if the stick drifts.": "Zanemaruje male pomake palice blizu sredine. Povećajte ako palica sama klizi.",
  "Import": "Uvezi",

@@ -56,6 +56,8 @@ integration/batocera/xenia_manager_netplay-1.0.0.dist-info/entry_points.txt
 integration/batocera/xenia_manager_netplay-1.0.0.dist-info/top_level.txt
 integration/batocera/xenia_manager_netplay.py
 integration/desktop/xenia-manager-bigscreen.desktop
+integration/desktop/xenia-manager-hippos.desktop
+integration/desktop/xenia-manager-uninstall-hippos.desktop
 integration/desktop/xenia-manager-uninstall.desktop
 integration/desktop/xenia-manager.desktop
 integration/desktop/xenia-netplay.desktop
