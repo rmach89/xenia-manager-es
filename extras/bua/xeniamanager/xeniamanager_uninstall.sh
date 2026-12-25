@@ -70,6 +70,11 @@ main() {
     rm -f /userdata/system/logs/xenia-manager*.log /userdata/system/logs/xenia-manager*.log.[0-9]
     [ "$(ls -A "${INBOX_DIR}" 2>/dev/null)" = "README.txt" ] && rm -f "${INBOX_DIR}/README.txt"
     bua_remove_empty_dirs "${INBOX_DIR}" "${DATA_DIR}"
+    # the Python user folder the Netplay link needed, if nothing else uses it
+    for d in /userdata/system/.local/lib/python3*/site-packages; do
+        [ -d "${d}" ] && bua_remove_empty_dirs "${d}" "${d%/site-packages}"
+    done
+    bua_remove_empty_dirs /userdata/system/.local/lib
 
     if [ -d "${DATA_DIR}" ] && bua_ask "Xenia Manager" \
         "Also delete your Xenia Manager profiles and settings?\n\n${DATA_DIR}\n\nGames, saves and save backups are kept either way."; then
