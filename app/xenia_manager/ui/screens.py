@@ -100,9 +100,13 @@ class Home(Screen):
             Item("What's new", lambda: app.push(WhatsNewScreen(app)),
                  hint="What changed in each version of Xenia Manager."),
             Item("About & credits", lambda: app.push(AboutScreen(app))),
-            Item("Uninstall Xenia Manager", lambda: app.push(UninstallScreen(app))),
             Item("Exit", app.quit),
         ]
+        from .. import updater
+        if not updater.installed_by():
+            # BUA or HippOS's Content Downloader installed it: uninstalled from there
+            self.items.insert(len(self.items) - 1,
+                              Item("Uninstall Xenia Manager", lambda: app.push(UninstallScreen(app))))
 
 
 # English names, for a language whose own name this system can't draw yet
@@ -203,6 +207,14 @@ def check_updates_task(app: App) -> None:
 
     def checked(res):
         cur, remote, newer = res
+        if updater.managed_by_bua():
+            if newer:
+                app.message("Updates come from BUA", f"Xenia Manager {remote} is available (you have {cur}). "
+                            "It was installed from Batocera Unofficial Add-ons: update it from BUA's Updater.")
+            else:
+                app.message("Updates come from BUA", f"You have the latest version ({cur}). "
+                            "It was installed from Batocera Unofficial Add-ons: updates come from BUA's Updater.")
+            return
         if newer:
             app.confirm("Update available", f"Xenia Manager {remote} is available (you have {cur}).\n"
                         "Your profiles and settings are kept.", lambda: run_update_task(app), "Update")
@@ -226,10 +238,11 @@ def background_update_check(app: App) -> None:
     def run() -> None:
         try:
             from .. import updater
-            _, remote, newer = updater.check()
-            if newer:
-                app.update_available = remote
-                app.toast(f"Update available: v{remote}")
+            if not updater.managed_by_bua():      # BUA's Updater checks: no GitHub calls at start
+                _, remote, newer = updater.check()
+                if newer:
+                    app.update_available = remote
+                    app.toast(f"Update available: v{remote}")
         except Exception:
             pass  # offline is fine
         try:

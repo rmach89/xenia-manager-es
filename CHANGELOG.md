@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.11
+- Installed from Batocera Unofficial Add-ons (BUA): BUA's Updater updates it and BUA uninstalls it, so Xenia Manager no longer updates itself, checks GitHub at start or shows its own uninstaller there.
+
 ## 1.16.10
 - HippOS: Xenia Manager and its uninstaller are in the start menu's Accessories folder, not Games.
 

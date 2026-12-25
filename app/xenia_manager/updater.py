@@ -20,6 +20,27 @@ REPO = "rmach89/xenia-manager-es"
 RAW = "https://raw.githubusercontent.com/{repo}/{ref}/{path}"
 
 
+BUA_UPDATE_MESSAGE = ("Xenia Manager was installed from Batocera Unofficial Add-ons: "
+                      "update it from BUA's Updater.")
+
+
+def installed_by() -> str:
+    """Who installed (and so updates and uninstalls) this copy: "bua", "hippos-store",
+    or "" for a plain install (the curl command), which updates itself."""
+    for name in ("installed-by", "installed-by-bua"):
+        try:
+            text = (P.DATA_DIR / name).read_text().strip()
+        except OSError:
+            continue
+        return text or ("bua" if name == "installed-by-bua" else "")
+    return ""
+
+
+def managed_by_bua() -> bool:
+    """BUA's Updater updates it: Xenia Manager doesn't update itself then."""
+    return installed_by() == "bua"
+
+
 def installed_ref() -> str:
     """Branch or tag recorded by install.sh in VERSION, e.g. '1.0.0 (main)'."""
     try:
@@ -80,6 +101,8 @@ def check(ref: Optional[str] = None) -> tuple[str, str, bool]:
 
 def update(ref: Optional[str] = None) -> str:
     """Download and run install.sh from the repository. Returns its output."""
+    if managed_by_bua():
+        raise RuntimeError(BUA_UPDATE_MESSAGE)
     ref = ref or installed_ref()
     sha = head_commit(ref)
     script = _fetch("install.sh", sha or ref, timeout=60)

@@ -100,6 +100,9 @@ def _cmd_update(a) -> int:
     print(f"Installed {cur}, available {remote} ({a.ref or updater.installed_ref()})")
     if a.check:
         return 0
+    if updater.managed_by_bua():
+        print(updater.BUA_UPDATE_MESSAGE)
+        return 1
     if not newer and not a.force:
         print("Already up to date. Use --force to reinstall.")
         return 0

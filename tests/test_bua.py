@@ -47,20 +47,38 @@ def registration(script: Path, extra: str = "") -> list[dict]:
     return [json.loads(ln.split("=", 1)[1]) for ln in r.stdout.splitlines() if ln.startswith("__BUA_REGISTER__=")]
 
 
-for script in (ROOT / "install.sh", ROOT / "extras/bua/xeniamanager/xeniamanager.sh"):
-    regs = registration(script)
-    check(len(regs) == 1, (script, regs))
-    reg = regs[0]
-    check(reg["app_version"] == "9.8.7", reg)                          # the latest, from main
-    check(reg["upstream"] == {"type": "github_branch", "owner": "rmach89", "repo": "xenia-manager-es"})
-    check(reg["update_method"] == "reinstall")
-    check(reg["update_identity"] == "xenia-manager-es:main")           # never changes: versions decide
-    check(reg["version_probe"] == {"type": "json", "path": "/userdata/system/xenia-manager/bua-version.json",
+# install.sh (the curl install) still reports main's version if BUA ever runs it
+regs = registration(ROOT / "install.sh")
+check(len(regs) == 1 and regs[0]["upstream"]["type"] == "github_branch" and regs[0]["app_version"] == "9.8.7")
+
+# BUA's own installer: the latest GitHub release, installed with BUA's Updater
+BUA_SH = ROOT / "extras/bua/xeniamanager/xeniamanager.sh"
+BUA_UN = ROOT / "extras/bua/xeniamanager/xeniamanager_uninstall.sh"
+FAKE_API = 'curl() { printf \'{"tag_name": "v9.8.7", "name": "Xenia Manager 9.8.7"}\'; }\n'
+r = subprocess.run(["bash"], input=HELPER + "export BUA_REGISTRATION_ONLY=1\n" + FAKE_API + BUA_SH.read_text(),
+                   capture_output=True, text=True, timeout=60)
+check(r.returncode == 0, r.stdout + r.stderr)
+regs = [json.loads(ln.split("=", 1)[1]) for ln in r.stdout.splitlines() if ln.startswith("__BUA_REGISTER__=")]
+check(len(regs) == 1, regs)
+check(regs[0]["app_version"] == "v9.8.7" and regs[0]["update_identity"] == "v9.8.7")
+check(regs[0]["upstream"] == {"type": "github_release", "owner": "rmach89", "repo": "xenia-manager-es"})
+check(regs[0]["update_method"] == "reinstall")
+check(regs[0]["version_probe"] == {"type": "json", "path": "/userdata/system/xenia-manager/bua-version.json",
                                    "key": "version"})
-    # nothing else ran: no install output
-    r = subprocess.run(["bash"], input=HELPER + "export BUA_REGISTRATION_ONLY=1\n" + FAKE_CURL + script.read_text(),
-                       capture_output=True, text=True, timeout=60)
-    check("Installing" not in r.stdout and "Downloading" not in r.stdout, r.stdout)
+check("Installing" not in r.stdout and "Downloading" not in r.stdout)
+# a tag that isn't a version is refused
+r = subprocess.run(["bash"], input=HELPER + "export BUA_REGISTRATION_ONLY=1\ncurl() { echo \'{\"tag_name\": \"netplay-linux-x\"}\'; }\n"
+                   + "dialog() { :; }\n" + BUA_SH.read_text(), capture_output=True, text=True, timeout=60)
+check(r.returncode != 0 and "__BUA_REGISTER__" not in r.stdout)
+# BUA's rule: no script from outside BUA's repo is downloaded and run; only the release archive
+for f in (BUA_SH, BUA_UN):
+    t = f.read_text()
+    check("install.sh" not in t and "raw.githubusercontent" not in t and "| bash" not in t, f)
+check("/archive/refs/tags/${release_tag}.tar.gz" in BUA_SH.read_text())
+check("bua_uninstall_helpers.sh" in BUA_UN.read_text() and "bua_ask" in BUA_UN.read_text())
+check('echo bua > "$DATA_DIR/installed-by"' in BUA_SH.read_text())
+bua = BUA_SH.read_text()
+check(bua.index('echo bua > "$DATA_DIR/installed-by"') < bua.index('bash "$SERVICE" start'))   # before links are made
 
 # GitHub can't be reached: a clear failure, nothing registered
 r = subprocess.run(["bash"], input=HELPER + "export BUA_REGISTRATION_ONLY=1\ncurl() { return 22; }\n"
@@ -88,9 +106,7 @@ check('bua-version.json"' in src and '"version": "%s"' in src)
 check(src.index('>"${APP_DIR}.new/bua-version.json"') > src.index('VERSION="$(PYTHONPATH'))
 check(src.index('xm_bua_register "${VERSION}"') > src.index('mv "${APP_DIR}.new" "${APP_DIR}"'))
 
-# BUA's wrapper: the uninstaller runs ours without asking; the logo is where BUA looks
-un = (ROOT / "extras/bua/xeniamanager/xeniamanager_uninstall.sh").read_text()
-check("\"$local_uninstaller\" --yes" in un and "bash -s -- --yes" in un)
+# the logo is where BUA looks
 check((ROOT / "extras/bua/xeniamanager/extra/xeniamanager-logo.png").is_file())
 # BUA's own check that an installer reports its version
 check(re.search(r"^[^#\n]*\bbua_register\b", (ROOT / "extras/bua/xeniamanager/xeniamanager.sh").read_text(), re.M))
