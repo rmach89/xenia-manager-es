@@ -34,7 +34,11 @@ def run(bigscreen: bool = False, uninstall: bool = False) -> int:
     if uninstall:
         app.push(UninstallScreen(app))
     else:
-        P.INBOX_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            from .. import content
+            content.prepare_inbox()
+        except OSError:
+            pass
         scan_task(app)
         background_update_check(app)
         font_in_background(app)

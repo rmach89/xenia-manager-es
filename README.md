@@ -380,11 +380,21 @@ made in EmulationStation shows up here too. On HippOS the system default is Xeni
 
 ## DLC and title updates
 
-Copy the packages (the CON/LIVE/PIRS files) to **`/userdata/xbox360-content`**
-(the `xbox360-content` folder on the network share), then pick **Install from drop
-folder**. You can also browse to a file, e.g. on a USB stick. Packages are placed
-in Xenia's content folder (`/userdata/saves/xbox360/0000000000000000/<TitleID>/…`);
-switched-off items move to `/userdata/system/configs/xenia-manager/disabled-content`.
+Put title updates in **`/userdata/updates_dlc/xbox360-content/updates`** and DLC
+in **`/userdata/updates_dlc/xbox360-content/dlc`** (`updates_dlc/xbox360-content`
+on the network share; sub-folders are fine, and a package in the other folder
+still works), then pick **Install from drop folder**. You can also browse to a
+file, e.g. on a USB stick.
+
+Your files in the drop folder are never moved or changed. Installing
+hard-links them into Xenia's content folder
+(`/userdata/saves/xbox360/0000000000000000/<TitleID>/…`), so a package is in
+both places without taking space twice; where a hard link isn't possible
+(Xenia's content on another drive, or an exFAT drive) it's copied. Installed
+packages no longer show as waiting. A file deleted from the drop folder stays
+installed; remove it in Xenia Manager to free its space. Switched-off items move
+to `/userdata/system/configs/xenia-manager/disabled-content`. The drop folder
+used before 1.16.12, `/userdata/xbox360-content`, is still read and left as it is.
 
 On HippOS, a Xenia build started on its own (from a file manager or the
 desktop rather than EmulationStation or Xenia Manager) keeps a separate
@@ -479,7 +489,7 @@ Demand, `.zar`) show **?** and are left alone.
 | `/userdata/system/logs/xenia-manager*.log` | Logs (main, game-start hook, HippOS watcher, install/update) |
 | `/userdata/saves/xenia-manager/backups` | Save backups |
 | `/userdata/saves/xenia-manager/exports` | Exported saves and profiles |
-| `/userdata/xbox360-content` | Drop folder for DLC / title updates |
+| `/userdata/updates_dlc/xbox360-content/updates`, `…/dlc` | Drop folder for title updates / DLC (files there are never moved) |
 
 ## Uninstall
 

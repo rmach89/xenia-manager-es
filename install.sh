@@ -22,7 +22,7 @@ esac
 USERDATA="/userdata"
 APP_DIR="${USERDATA}/system/xenia-manager"
 DATA_DIR="${USERDATA}/system/configs/xenia-manager"
-INBOX_DIR="${USERDATA}/xbox360-content"
+INBOX_DIR="${USERDATA}/updates_dlc/xbox360-content"
 PORTS_DIR="${USERDATA}/roms/ports"
 PORT_SCRIPT="Xenia Manager.sh"
 
@@ -208,14 +208,10 @@ mv "${APP_DIR}.new" "${APP_DIR}"
 
 XM="${APP_DIR}/bin/xenia-manager"
 ICON="${APP_DIR}/assets/icon.png"
-mkdir -p "${DATA_DIR}" "${INBOX_DIR}"
-cat >"${INBOX_DIR}/README.txt" <<'EOF'
-Xenia Manager drop folder
--------------------------
-Copy Xbox 360 DLC and title update packages here (any sub-folder is fine).
-Then open Xenia Manager > "Install from drop folder", or a game's
-"Title updates" / "DLC" page. Installed files are moved into Xenia.
-EOF
+mkdir -p "${DATA_DIR}"
+# the drop folder (updates/, dlc/ and its README); files there are never moved
+PYTHONPATH="${APP_DIR}" python3 -c 'from xenia_manager import content; content.prepare_inbox()' \
+    || mkdir -p "${INBOX_DIR}/updates" "${INBOX_DIR}/dlc"
 
 pyx() { PYTHONPATH="${APP_DIR}" python3 -m xenia_manager.integration "$@"; }
 
@@ -280,7 +276,8 @@ cat <<EOF
   Open it:
     - EmulationStation: $( [ "${OS}" = "batocera" ] && echo "Ports > Xenia Manager" || echo "Desktop Shortcuts > Xenia Manager" ) (Big Screen mode)
     - Desktop (F1):     Applications > Xenia Manager
-  Drop DLC / title updates in: ${INBOX_DIR}
+  Drop title updates in: ${INBOX_DIR}/updates
+  Drop DLC in:           ${INBOX_DIR}/dlc
   Update:    Xenia Manager > Check for updates, or: ${XM} update
 $( if [ "$(cat "${INSTALLED_BY}" 2>/dev/null)" = bua ]; then
      echo "  Uninstall: from Batocera Unofficial Add-ons (BUA)"

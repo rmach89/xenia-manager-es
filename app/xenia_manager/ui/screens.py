@@ -61,7 +61,8 @@ class Home(Screen):
             Item("Games", lambda: app.push(GameList(app)), value=lambda: str(n),
                  hint="Title updates, DLC, patches, settings and saves for each game."),
             Item("Install from drop folder", lambda: app.push(InboxScreen(app)), value=lambda: str(waiting),
-                 hint=f"Copy DLC / title update files to {P.INBOX_DIR} (network share: xbox360-content)."),
+                 hint=f"Put title updates in {P.INBOX_UPDATES} and DLC in {P.INBOX_DLC} "
+                      "(network share: updates_dlc/xbox360-content). Your files stay there."),
             Item("Install from USB drive", lambda: open_usb(app),
                  value=lambda: str(len(P.usb_drives())) if P.usb_drives() else "None",
                  hint="Finds title updates and DLC on a plugged-in USB drive and copies them into Xenia."),
@@ -699,7 +700,7 @@ class ContentScreen(Screen):
             self.app.message("Drop folder is empty",
                              f"Copy {self.kind} files for this game into {P.INBOX_DIR}, then come back.")
             return
-        install_many(self.app, [p for p, _ in waiting], move=True)
+        install_many(self.app, [p for p, _ in waiting], link=True)
 
     def _install_file(self, path: Path) -> None:
         info = xbox.read_stfs(path)
@@ -751,7 +752,7 @@ def _game_for(app: App, title_id: str) -> Optional[library.Game]:
     return next((g for g in _games(app) if g.title_id == title_id), None)
 
 
-def install_many(app: App, paths: list[Path], move: bool) -> None:
+def install_many(app: App, paths: list[Path], move: bool = False, link: bool = False) -> None:
     def work(report):
         done = []
         for n, p in enumerate(paths):
@@ -760,7 +761,7 @@ def install_many(app: App, paths: list[Path], move: bool) -> None:
             game = _game_for(app, info.title_id) if info else None
             done.append(content.install(
                 p, move=move, progress=lambda d, t, n=n: report((n + d / max(1, t)) / len(paths), f"Copying {p.name}"),
-                game_path=game.path if game else None))
+                game_path=game.path if game else None, link=link))
         return done
 
     def finished(items):
@@ -811,12 +812,12 @@ class InboxScreen(Screen):
             self.subtitle = f"{self.drive[1]}  -  copied into Xenia; the drive is left as it is"
         else:
             waiting = content.inbox(self.title_id)
-            self.subtitle = f"{P.INBOX_DIR}  -  files are moved into Xenia when installed"
-        move = not usb
+            self.subtitle = f"{P.INBOX_DIR}  -  your files stay here; installing links them into Xenia"
+        link = not usb
         self.items = []
         if waiting:
             self.items.append(Item(f"Install all ({len(waiting)})",
-                                   lambda: install_many(app, [p for p, _ in waiting], move=move)))
+                                   lambda: install_many(app, [p for p, _ in waiting], link=link)))
             self.items.append(Item("Packages", header=True))
         for p, info in waiting:
             kind = "Update" if info.content_type == xbox.TYPE_TU else "DLC"
@@ -826,7 +827,7 @@ class InboxScreen(Screen):
                 m = content.matches_game(p, game.path) if game else None
                 note = "  |  matches" if m is True else "  |  wrong version" if m is False else ""
             self.items.append(Item(
-                info.display_name or p.name, (lambda p=p: install_many(app, [p], move=move)),
+                info.display_name or p.name, (lambda p=p: install_many(app, [p], link=link)),
                 value=(lambda k=kind, t=info.title_id, note=note: f"{k}  |  {_game_name(app, t)}{note}"),
                 hint=str(p)))
         if not waiting and usb:
@@ -834,7 +835,7 @@ class InboxScreen(Screen):
                                    hint="Packages are looked for up to 6 folders deep."))
         if not waiting and not usb:
             self.items.append(Item("Nothing waiting", enabled=False,
-                                   hint=f"Copy DLC or title update files into {P.INBOX_DIR}"))
+                                   hint=f"Put title updates in {P.INBOX_UPDATES} and DLC in {P.INBOX_DLC}"))
 
 
 # ---------------------------------------------------------------------------

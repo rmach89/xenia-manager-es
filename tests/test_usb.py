@@ -84,9 +84,9 @@ scr = app.stack[-1]
 check(isinstance(scr, screens.InboxScreen) and scr.title == "USB: STICK", scr)
 check(scr.items[0].label == "Install all (3)", [i.label for i in scr.items])
 installs = []
-screens.install_many = lambda a, paths, move: installs.append((paths, move))
+screens.install_many = lambda a, paths, move=False, link=False: installs.append((paths, move or link))
 app.call(scr.items[0].action)
-check(installs and len(installs[0][0]) == 3 and installs[0][1] is False, installs)   # copied, not moved
+check(installs and len(installs[0][0]) == 3 and installs[0][1] is False, installs)   # copied: not moved, not linked
 check(tu.exists())
 
 # one drive only: straight to its list; a game's own page looks for that game only

@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.12
+- The drop folder is now /userdata/updates_dlc/xbox360-content, with title updates in "updates" and DLC in "dlc". Installing never moves your files out of it: they're hard-linked into Xenia (no extra space), or copied where that isn't possible, and installed ones no longer show as waiting. The old /userdata/xbox360-content is still read and left as it is.
+
 ## 1.16.11
 - Installed from Batocera Unofficial Add-ons (BUA): BUA's Updater updates it and BUA uninstalls it, so Xenia Manager no longer updates itself, checks GitHub at start or shows its own uninstaller there.
 

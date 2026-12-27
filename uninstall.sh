@@ -9,7 +9,8 @@
 # Also removes Xenia Netplay (installed by Xenia Manager); its saves are shared
 # with your other Xenia builds and are kept.
 # Never touched: your games, saves, Xenia itself, save backups
-# (/userdata/saves/xenia-manager) and the drop folder (/userdata/xbox360-content).
+# (/userdata/saves/xenia-manager) and the drop folder
+# (/userdata/updates_dlc/xbox360-content, and /userdata/xbox360-content before 1.16.12).
 
 set -u
 
