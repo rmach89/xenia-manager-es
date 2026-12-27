@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.14
+- The old drop folder /userdata/xbox360-content is removed when only Xenia Manager's README and empty folders are left in it. If your files are in it, it stays as it is.
+
 ## 1.16.13
 - No separate "Xenia Manager Uninstaller" entry in F1 or the start menu any more: uninstall from inside Xenia Manager (or from BUA / the Content Downloader, when they installed it). Entries added by earlier versions are removed.
 

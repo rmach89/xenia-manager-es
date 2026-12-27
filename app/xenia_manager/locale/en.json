@@ -483,6 +483,7 @@
  "The drop folder is now /userdata/updates_dlc/xbox360-content, with title updates in \"updates\" and DLC in \"dlc\". Installing never moves your files out of it: they're hard-linked into Xenia (no extra space), or copied where that isn't possible, and installed ones no longer show as waiting. The old /userdata/xbox360-content is still read and left as it is.": "",
  "The installer and updater get through when GitHub's archive downloads fail, and say why when nothing works.": "",
  "The installer failed.": "",
+ "The old drop folder /userdata/xbox360-content is removed when only Xenia Manager's README and empty folders are left in it. If your files are in it, it stays as it is.": "",
  "The optimized settings for this game are empty.": "",
  "The patch's own value.": "",
  "The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).": "",

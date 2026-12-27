@@ -315,6 +315,36 @@ def prepare_inbox() -> None:
     readme = P.INBOX_DIR / "README.txt"
     if not readme.exists():
         readme.write_text(INBOX_README)
+    remove_old_inbox()
+
+
+def remove_old_inbox() -> bool:
+    """Remove the drop folder used before 1.16.12 (/userdata/xbox360-content)
+    when it holds nothing but Xenia Manager's own README and empty folders.
+    With any other file in it, it is left exactly as it is. True if removed."""
+    old = P.OLD_INBOX_DIR
+    if old.is_symlink() or not old.is_dir():
+        return False
+    readme = old / "README.txt"
+    try:
+        dirs = []
+        for dirpath, dirnames, filenames in os.walk(old):
+            here = Path(dirpath)
+            dirs.append(here)
+            if any((here / d).is_symlink() for d in dirnames):
+                return False
+            for f in filenames:
+                if here / f != readme or readme.is_symlink() \
+                        or not readme.read_text(errors="replace").startswith("Xenia Manager drop folder"):
+                    return False
+        readme.unlink(missing_ok=True)
+        for d in reversed(dirs):
+            d.rmdir()               # only ever removes empty folders
+    except OSError as e:
+        log.info("old drop folder %s not removed: %s", old, e)
+        return False
+    log.info("removed the empty old drop folder %s", old)
+    return True
 
 
 # ---- does a title update match the installed game? --------------------------------

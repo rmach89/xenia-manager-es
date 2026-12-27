@@ -485,6 +485,7 @@
  "The drop folder is now /userdata/updates_dlc/xbox360-content, with title updates in \"updates\" and DLC in \"dlc\". Installing never moves your files out of it: they're hard-linked into Xenia (no extra space), or copied where that isn't possible, and installed ones no longer show as waiting. The old /userdata/xbox360-content is still read and left as it is.": "投放文件夹现在是 /userdata/updates_dlc/xbox360-content，游戏更新放在“updates”，DLC 放在“dlc”。安装绝不会把你的文件移出该文件夹：它们会以硬链接方式接入 Xenia（不占用额外空间），无法硬链接时则复制，已安装的文件不再显示为等待中。旧的 /userdata/xbox360-content 仍会被读取，并保持原样。",
  "The installer and updater get through when GitHub's archive downloads fail, and say why when nothing works.": "当 GitHub 的归档下载失败时，安装程序和更新程序也能完成，并在全部失败时说明原因。",
  "The installer failed.": "安装程序失败。",
+ "The old drop folder /userdata/xbox360-content is removed when only Xenia Manager's README and empty folders are left in it. If your files are in it, it stays as it is.": "旧文件夹 /userdata/xbox360-content 中如果只剩 Xenia Manager 的 README 和空文件夹，就会被移除。如果里面有你的文件，则保持原样。",
  "The optimized settings for this game are empty.": "此游戏的优化设置为空。",
  "The patch's own value.": "补丁的原始数值。",
  "The window is called Xenia Manager, with its own icon, from the moment it opens (it briefly showed as pygame).": "窗口从打开起就叫 Xenia Manager，并有自己的图标（之前会短暂显示为 pygame）。",

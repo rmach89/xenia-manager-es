@@ -87,4 +87,31 @@ check("Old DLC" in [p.name for p, _ in content.inbox(TID)])
 it = content.install(old, link=True)
 check(old.exists() and os.path.samefile(old, it.path) and "Old DLC" not in [p.name for p, _ in content.inbox(TID)])
 
+# it is removed only when nothing but our README and empty folders is in it
+OLD = P.OLD_INBOX_DIR
+ours = "Xenia Manager drop folder\n-------------------------\nCopy Xbox 360 DLC...\n"
+(OLD / "README.txt").write_text(ours)
+content.prepare_inbox()
+check(old.exists() and (OLD / "README.txt").exists())                # your file is there: untouched
+old.unlink()
+(OLD / "sub" / "deeper").mkdir(parents=True)
+(OLD / "sub" / "deeper" / ".hidden").write_text("mine")
+content.prepare_inbox()
+check((OLD / "sub" / "deeper" / ".hidden").exists() and (OLD / "README.txt").exists())
+(OLD / "sub" / "deeper" / ".hidden").unlink()
+(OLD / "README.txt").write_text("my own notes")
+content.prepare_inbox()
+check((OLD / "README.txt").read_text() == "my own notes")            # a README that isn't ours
+(OLD / "README.txt").write_text(ours)
+content.prepare_inbox()
+check(not OLD.exists() and P.INBOX_UPDATES.is_dir() and P.INBOX_DLC.is_dir())
+content.prepare_inbox()                                              # not made again
+check(not OLD.exists())
+elsewhere = P.USERDATA / "elsewhere"
+elsewhere.mkdir()
+OLD.symlink_to(elsewhere)
+content.prepare_inbox()
+check(OLD.is_symlink() and elsewhere.is_dir())                       # a link the user made
+OLD.unlink()
+
 print(f"all {ok} drop folder checks passed")

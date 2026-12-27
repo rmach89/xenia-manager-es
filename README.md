@@ -394,7 +394,9 @@ both places without taking space twice; where a hard link isn't possible
 packages no longer show as waiting. A file deleted from the drop folder stays
 installed; remove it in Xenia Manager to free its space. Switched-off items move
 to `/userdata/system/configs/xenia-manager/disabled-content`. The drop folder
-used before 1.16.12, `/userdata/xbox360-content`, is still read and left as it is.
+used before 1.16.12, `/userdata/xbox360-content`, is removed if it holds only
+Xenia Manager's README and empty folders; with your files in it, it's still read
+and left as it is.
 
 On HippOS, a Xenia build started on its own (from a file manager or the
 desktop rather than EmulationStation or Xenia Manager) keeps a separate

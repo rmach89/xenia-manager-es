@@ -8,10 +8,10 @@
   "version": "latest",
   "download_size": 0,
   "script": {
-    "url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.13/install.sh",
+    "url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.14/install.sh",
     "sha256": "52bf970e3289bcebb0e73e29e7133a5834ebf76649e014c73bf24876a6c7c529",
     "env": {
-      "XM_REF": "v1.16.13",
+      "XM_REF": "v1.16.14",
       "XM_INSTALLED_BY": "hippos-store"
     },
     "latest": {
@@ -26,6 +26,6 @@
     "--yes"
   ],
   "installed_path": "/userdata/system/xenia-manager/VERSION",
-  "icon_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.13/assets/icon.png",
-  "preview_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.13/assets/boxart.png"
+  "icon_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.14/assets/icon.png",
+  "preview_url": "https://raw.githubusercontent.com/rmach89/xenia-manager-es/v1.16.14/assets/boxart.png"
 }
