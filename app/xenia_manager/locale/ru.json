@@ -326,6 +326,7 @@
  "No saves found for this game yet.": "Сохранений для этой игры пока нет.",
  "No saves yet": "Сохранений пока нет",
  "No screenshots for this game": "Для этой игры нет снимков экрана",
+ "No separate \"Xenia Manager Uninstaller\" entry in F1 or the start menu any more: uninstall from inside Xenia Manager (or from BUA / the Content Downloader, when they installed it). Entries added by earlier versions are removed.": "Отдельного пункта «Xenia Manager Uninstaller» в F1 и меню «Пуск» больше нет: удаляйте из самого Xenia Manager (или из BUA / Content Downloader, если установка была через них). Пункты, добавленные прежними версиями, удаляются.",
  "No title updates or DLC found on this drive": "На этом накопителе нет обновлений или DLC",
  "No {0} installed yet": "{0}: пока ничего не установлено",
  "None": "Нет",

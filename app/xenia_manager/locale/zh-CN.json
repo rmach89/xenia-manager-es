@@ -326,6 +326,7 @@
  "No saves found for this game yet.": "还没有找到此游戏的存档。",
  "No saves yet": "还没有存档",
  "No screenshots for this game": "此游戏没有截图",
+ "No separate \"Xenia Manager Uninstaller\" entry in F1 or the start menu any more: uninstall from inside Xenia Manager (or from BUA / the Content Downloader, when they installed it). Entries added by earlier versions are removed.": "F1 和开始菜单中不再有单独的“Xenia Manager Uninstaller”项：请在 Xenia Manager 内卸载（如果是由 BUA / Content Downloader 安装的，则从它们那里卸载）。旧版本添加的菜单项会被移除。",
  "No title updates or DLC found on this drive": "此 U 盘上没有找到游戏更新或 DLC",
  "No {0} installed yet": "还没有安装{0}",
  "None": "无",

@@ -111,7 +111,7 @@ check((ROOT / "extras/bua/xeniamanager/extra/xeniamanager-logo.png").is_file())
 # BUA's own check that an installer reports its version
 check(re.search(r"^[^#\n]*\bbua_register\b", (ROOT / "extras/bua/xeniamanager/xeniamanager.sh").read_text(), re.M))
 
-# ---- the F1 uninstaller entry: left out when BUA installed it (BUA uninstalls) --------
+# ---- the service's menu entries ---------------------------------------------------------
 def service_run(root: Path, action: str, os_name: str = "batocera") -> None:
     """Run the service's link / unlink with /userdata pointed at `root`."""
     text = (ROOT / "integration/service.sh").read_text().replace("/userdata", str(root))
@@ -133,43 +133,42 @@ with tempfile.TemporaryDirectory() as tmp:
     data = root / "system/configs/xenia-manager"
     data.mkdir(parents=True)
     marker = data / "installed-by"
-    # a plain install: both F1 entries
-    service_run(root, "link")
-    check((apps / "xenia-manager.desktop").is_symlink() and (apps / "xenia-manager-uninstall.desktop").is_symlink())
-    # installed from BUA (or HippOS's Content Downloader): no uninstaller entry, the app entry stays
-    for who in ("bua", "hippos-store"):
-        marker.write_text(who + "\n")
+    # no separate uninstaller entry for any install (uninstall is in the app, or BUA /
+    # the Content Downloader); the app's own entry is always there
+    for who in (None, "bua", "hippos-store"):
+        if who:
+            marker.write_text(who + "\n")
         service_run(root, "link")
         check((apps / "xenia-manager.desktop").is_symlink() and not (apps / "xenia-manager-uninstall.desktop").exists(), who)
-        marker.unlink()
-        service_run(root, "link")
-        check((apps / "xenia-manager-uninstall.desktop").is_symlink(), who)
-    # 1.16.2's marker name still counts until the next install renames it
-    (data / "installed-by-bua").touch()
+        marker.unlink(missing_ok=True)
+    # an uninstaller entry an earlier version linked is removed (even though its file is gone)
+    (desk / "xenia-manager-uninstall.desktop").unlink()
+    (apps / "xenia-manager-uninstall.desktop").symlink_to(desk / "xenia-manager-uninstall.desktop")
     service_run(root, "link")
-    check(not (apps / "xenia-manager-uninstall.desktop").exists())
-    (data / "installed-by-bua").unlink()
+    check(not os.path.lexists(apps / "xenia-manager-uninstall.desktop"))
+    # someone else's file of that name is left alone
+    (apps / "xenia-manager-uninstall.desktop").write_text("theirs")
+    service_run(root, "link")
+    check((apps / "xenia-manager-uninstall.desktop").read_text() == "theirs")
+    (apps / "xenia-manager-uninstall.desktop").unlink()
+    check(not (ROOT / "integration/desktop/xenia-manager-uninstall.desktop").exists())
+    check(not (ROOT / "integration/desktop/xenia-manager-uninstall-hippos.desktop").exists())
     # unlinking (uninstall) still clears everything
     service_run(root, "link")
-    marker.write_text("bua\n")
     service_run(root, "unlink")
-    check(not (apps / "xenia-manager.desktop").exists() and not (apps / "xenia-manager-uninstall.desktop").exists())
+    check(not (apps / "xenia-manager.desktop").exists())
     # HippOS: its desktops (KDE Plasma, LXQt...) run with HOME=/userdata, so the
     # start menu entry goes in /userdata/.local/share/applications too
-    marker.unlink()
     hip = root / ".local/share/applications"
+    hip.mkdir(parents=True)
+    (hip / "xenia-manager-uninstall.desktop").symlink_to(desk / "xenia-manager-uninstall-hippos.desktop")
     service_run(root, "link", "hippos")
-    check((hip / "xenia-manager.desktop").is_symlink() and (hip / "xenia-manager-uninstall.desktop").is_symlink())
+    check((hip / "xenia-manager.desktop").is_symlink() and not os.path.lexists(hip / "xenia-manager-uninstall.desktop"))
     check(os.readlink(hip / "xenia-manager.desktop").endswith("integration/desktop/xenia-manager-hippos.desktop"))
-    check(os.readlink(hip / "xenia-manager-uninstall.desktop").endswith("xenia-manager-uninstall-hippos.desktop"))
     # HippOS: in Accessories (Utility), not Games; F1 on Batocera still needs batocera.linux
-    for name in ("xenia-manager-hippos.desktop", "xenia-manager-uninstall-hippos.desktop"):
-        cats = (ROOT / "integration/desktop" / name).read_text().split("Categories=")[1].split("\n")[0]
-        check(cats.split(";")[:-1] == ["Utility"], name)
+    cats = (ROOT / "integration/desktop/xenia-manager-hippos.desktop").read_text().split("Categories=")[1].split("\n")[0]
+    check(cats.split(";")[:-1] == ["Utility"])
     check("batocera.linux" in (ROOT / "integration/desktop/xenia-manager.desktop").read_text())
-    marker.write_text("hippos-store\n")
-    service_run(root, "link", "hippos")
-    check((hip / "xenia-manager.desktop").is_symlink() and not (hip / "xenia-manager-uninstall.desktop").exists())
     service_run(root, "unlink", "hippos")
     check(not (hip / "xenia-manager.desktop").exists())
     # Xenia Netplay in F1 / the start menu: only while its Linux build is installed

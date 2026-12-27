@@ -9,7 +9,7 @@ it pins the release tag (v<version>) and the SHA-256 of that tag's install.sh,
 which HippOS reviews; with "latest" the store installs the newest release
 instead (GitHub's /releases/latest, made by .github/workflows/release.yml),
 passing the tag as XM_REF. XM_INSTALLED_BY=hippos-store tells the installer
-the Content Downloader uninstalls it, so the F1 uninstaller entry is left out.
+the Content Downloader uninstalls it, so Xenia Manager hides its own uninstaller.
 Run this after the release workflow has published v<version>: install.sh at
 that tag must be the one in this checkout.
 """

@@ -13,7 +13,7 @@
 APP_DIR="/userdata/system/xenia-manager"
 DATA_DIR="/userdata/system/configs/xenia-manager"
 # installed from BUA or HippOS's Content Downloader: that uninstalls it
-INSTALLED_BY="${DATA_DIR}/installed-by"
+# the uninstaller's menu entries made before 1.16.13 (removed when found)
 UNINSTALL_ENTRY="/userdata/system/.local/share/applications/xenia-manager-uninstall.desktop"
 # HippOS's desktops (KDE Plasma, LXQt, ...) run with HOME=/userdata, so their
 # start menu reads /userdata/.local/share/applications, not /userdata/system's
@@ -76,9 +76,6 @@ links() {
         [ "${OS}" = hippos ] && echo "${HIPPOS_APPS}/${NETPLAY_ENTRY}|${INTEG}/desktop/${NETPLAY_ENTRY}"
     fi
     echo "/userdata/system/.local/share/applications/xenia-manager.desktop|${INTEG}/desktop/xenia-manager.desktop"
-    # installed from BUA or HippOS's Content Downloader: that uninstalls it, no F1 uninstaller
-    [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
-        echo "${UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall.desktop"
     if [ "${OS}" = batocera ]; then
         echo "/userdata/system/scripts/xenia-manager.sh|${INTEG}/batocera-gamestart.sh"
         echo "/userdata/roms/ports/Xenia Manager.sh|${INTEG}/ports-bigscreen.sh"
@@ -93,8 +90,6 @@ links() {
         # the desktop's start menu (KDE Plasma, LXQt, ...)
         # in Accessories (Categories=Utility), not Games
         echo "${HIPPOS_APPS}/xenia-manager.desktop|${INTEG}/desktop/xenia-manager-hippos.desktop"
-        [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ] || \
-            echo "${HIPPOS_UNINSTALL_ENTRY}|${INTEG}/desktop/xenia-manager-uninstall-hippos.desktop"
         # Xenia Netplay as a HippOS emulator (only once Netplay is installed)
         if [ -f /userdata/emulators/xenia-netplay/.xm-installed ]; then
             echo "/userdata/emulators/xenia-netplay/hippos/launcher/xenia_manager_netplay_launcher.py|${INTEG}/hippos/launcher/xenia_manager_netplay_launcher.py"
@@ -108,10 +103,10 @@ do_link() {
     links | while IFS='|' read -r target source; do
         link "${target}" "${source}"
     done
-    if [ -s "${INSTALLED_BY}" ] || [ -f "${DATA_DIR}/installed-by-bua" ]; then
-        unlink_ours "${UNINSTALL_ENTRY}"
-        unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
-    fi
+    # No separate uninstaller menu entry since 1.16.13 (uninstall from inside
+    # Xenia Manager, or from BUA / the Content Downloader): remove earlier ones
+    unlink_ours "${UNINSTALL_ENTRY}"
+    unlink_ours "${HIPPOS_UNINSTALL_ENTRY}"
     if ! netplay_installed; then
         unlink_ours "/userdata/system/.local/share/applications/${NETPLAY_ENTRY}"
         unlink_ours "${HIPPOS_APPS}/${NETPLAY_ENTRY}"

@@ -326,6 +326,7 @@
  "No saves found for this game yet.": "Bu oyun için henüz kayıt bulunamadı.",
  "No saves yet": "Henüz kayıt yok",
  "No screenshots for this game": "Bu oyun için ekran görüntüsü yok",
+ "No separate \"Xenia Manager Uninstaller\" entry in F1 or the start menu any more: uninstall from inside Xenia Manager (or from BUA / the Content Downloader, when they installed it). Entries added by earlier versions are removed.": "F1'de ve başlat menüsünde artık ayrı bir \"Xenia Manager Uninstaller\" girdisi yok: Xenia Manager'ın içinden kaldırın (ya da kurulumu onlar yaptıysa BUA / Content Downloader'dan). Önceki sürümlerin eklediği girdiler kaldırılır.",
  "No title updates or DLC found on this drive": "Bu sürücüde başlık güncellemesi veya DLC bulunamadı",
  "No {0} installed yet": "Henüz {0} kurulmadı",
  "None": "Hiçbiri",

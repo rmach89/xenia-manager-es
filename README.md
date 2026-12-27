@@ -55,13 +55,13 @@ same install, so you can switch between them without reinstalling.
 
 | Way | Systems | Uninstall from |
 |---|---|---|
-| The command below | Batocera, HippOS | Xenia Manager, or the F1 **Xenia Manager Uninstaller** |
+| The command below | Batocera, HippOS | Xenia Manager (**Uninstall Xenia Manager**) |
 | [Batocera Unofficial Add-ons (BUA)](#batocera-unofficial-add-ons-bua) | Batocera | BUA |
 | [SUPER Unofficial Batocera Add-ons (SBUA)](#super-unofficial-batocera-add-ons-sbua) | Batocera | SBUA |
 | [HippOS's Content Downloader](#hippos-content-downloader) | HippOS | the Content Downloader |
 
 When BUA, SBUA or the Content Downloader installed it, that's where it's uninstalled,
-so the F1 menu has no uninstaller entry.
+so Xenia Manager hides its own uninstaller.
 
 ### The command
 
@@ -493,8 +493,8 @@ Demand, `.zar`) show **?** and are left alone.
 
 ## Uninstall
 
-Pick **Uninstall Xenia Manager** in the app, open **Xenia Manager Uninstaller** from
-the F1 Applications menu, or run:
+Pick **Uninstall Xenia Manager** in the app (there's no separate menu entry for
+it, to keep F1 and the start menu tidy), or run:
 
 ```bash
 bash /userdata/system/xenia-manager/uninstall.sh          # keep profiles
@@ -504,12 +504,12 @@ bash /userdata/system/xenia-manager/uninstall.sh --purge  # delete profiles too
 Uninstalling stops the service, removes every link and removes Xenia Netplay.
 Games, saves, save backups and the system's own Xenia builds are never removed.
 
-**Installed from BUA or HippOS's Content Downloader?** Uninstall it from there.
-The F1 **Xenia Manager Uninstaller** entry isn't added then. The installer
+**Installed from BUA or HippOS's Content Downloader?** Uninstall it from there;
+Xenia Manager then hides its own **Uninstall Xenia Manager**. The installer
 writes who installed it (`bua` or `hippos-store`) to `installed-by` in
 `/userdata/system/configs/xenia-manager`. Xenia Manager's own updates keep it;
-installing with the curl command or uninstalling removes it, and the F1
-uninstaller entry comes back with a plain install.
+installing with the curl command or uninstalling removes it, and the
+uninstaller comes back in the app with a plain install.
 
 ## Command line
 

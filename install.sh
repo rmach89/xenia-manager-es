@@ -34,7 +34,7 @@ PORT_SCRIPT="Xenia Manager.sh"
 # own updater runs this script too), so BUA sees self-updates. The identity
 # never changes: BUA offers an update only for a higher version number.
 BUA_VERSION_FILE="${APP_DIR}/bua-version.json"
-# Who uninstalls it when not the F1 uninstaller: "bua" or "hippos-store".
+# Who installed (and uninstalls) it when not this command: "bua" or "hippos-store".
 INSTALLED_BY="${DATA_DIR}/installed-by"
 BUA_IDENTITY="xenia-manager-es:${TRACK_REF}"
 xm_bua_register() {
@@ -225,7 +225,7 @@ say "Installing the xenia_manager service"
 mkdir -p "${SERVICES_DIR}"
 rm -f "${SERVICE}"
 # Who uninstalls it: BUA or HippOS's Content Downloader, when one of them
-# installed it (then the F1 uninstaller entry is left out). Xenia Manager's own
+# installed it (then Xenia Manager hides its own uninstaller). Xenia Manager's own
 # updates keep this as it is; a plain install (the curl command) takes it back.
 mkdir -p "${DATA_DIR}"
 if [ -f "${DATA_DIR}/installed-by-bua" ]; then           # 1.16.2's name for it
@@ -284,7 +284,7 @@ $( if [ "$(cat "${INSTALLED_BY}" 2>/dev/null)" = bua ]; then
    elif [ "$(cat "${INSTALLED_BY}" 2>/dev/null)" = hippos-store ]; then
      echo "  Uninstall: from the Content Downloader"
    else
-     echo "  Uninstall: Xenia Manager > Uninstall, the \"Xenia Manager Uninstaller\" desktop entry,"
+     echo "  Uninstall: Xenia Manager > Uninstall Xenia Manager,"
      echo "             or: bash ${APP_DIR}/uninstall.sh"
    fi )
 

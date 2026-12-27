@@ -14,8 +14,8 @@ Luna entries:
   newest release instead (GitHub's latest release, published by
   `.github/workflows/release.yml` for every version), passing the tag as
   `XM_REF`.
-* `script.env.XM_INSTALLED_BY=hippos-store`: the F1 uninstaller entry is left
-  out, since the Content Downloader uninstalls it.
+* `script.env.XM_INSTALLED_BY=hippos-store`: Xenia Manager hides its own
+  uninstaller, since the Content Downloader uninstalls it.
 * `installed_path`: `/userdata/system/xenia-manager/VERSION`, which every
   install writes and the uninstaller removes.
 * `arch`: `amd64` (Xenia only runs on x86_64).
