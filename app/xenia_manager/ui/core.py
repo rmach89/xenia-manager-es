@@ -785,7 +785,11 @@ class App:
         ty += 6
         pygame.draw.rect(s, ROW, (x + 30, ty, dw - 60, rh * 1.1), border_radius=8)
         cursor = "_" if int(time.monotonic() * 2) % 2 == 0 else " "
-        self._text(self.f_row, d.value + cursor, TEXT,
+        shown = d.value
+        room = dw - 110 - self.f_small.size(f"{d.max_len}/{d.max_len}")[0]      # the counter is on the right
+        while shown and self.f_row.size(shown + "_")[0] > room:
+            shown = shown[1:]
+        self._text(self.f_row, shown + cursor, TEXT,
                    (x + 44, ty + (rh * 1.1 - self.f_row.get_height()) // 2), dw - 90)
         self._text(self.f_small, f"{len(d.value)}/{d.max_len}", DIM, (x + dw - 44, ty + rh * 0.3), right=True)
         ty += int(rh * 1.5)

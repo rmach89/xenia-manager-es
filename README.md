@@ -29,6 +29,7 @@ Xenia Edge) and doesn't install an emulator of its own.
 | Gamer profiles & achievements | Achievements and gamerscore per game; profile backup, export and import |
 | Optimized settings | One-press community optimized settings per game |
 | Updater | Updates Xenia Manager itself from this repository |
+| Send to the developer | Sends your logs as an issue here, without a GitHub account |
 
 Also included: a desktop (F1) app, an uninstaller, a drop folder for DLC and
 updates, and on Batocera a per-game choice of Xenia build.
@@ -529,6 +530,24 @@ xenia-manager netplay install|update|remove|patches|status [--nightly]
 xenia-manager netplay launch ROM     start a game in Xenia Netplay
 xenia-manager online-data            refresh compatibility ratings / optimized-settings list
 ```
+
+## Send to the developer
+
+**Send to the developer**, on the main menu and under **Xenia status**, sends your
+logs as an [issue on this page](https://github.com/rmach89/xenia-manager-es/issues).
+You need no GitHub account. It's for problems with Xenia Manager itself, or a game
+that doesn't start at all; a game that crashes, runs slowly or looks wrong is up
+to Xenia.
+
+It asks for a short title and what happened, then shows everything that will be
+sent: Xenia Manager's logs, the newest Xenia log, Batocera's launch logs, and this
+computer's details (system version, CPU, graphics, Xenia builds). Logins,
+gamertags, profile IDs, e-mail, IP and MAC addresses and your own Netplay server
+are blanked first. **The issue is public.** Nothing is sent until you press Send.
+
+The logs go through a small relay shared with PS5 on Batocera and Switch 2 for
+Batocera ([source](https://github.com/rmach89/ps5bato/tree/main/relay)), which
+keeps the GitHub key out of the app and takes 5 logs a day from one computer.
 
 ## Troubleshooting
 

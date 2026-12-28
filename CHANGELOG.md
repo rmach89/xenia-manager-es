@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.15
+- Send to the developer: sends your logs as an issue on Xenia Manager's GitHub page, without an account. Logins, gamertags and addresses are blanked, and you read everything before it's sent.
+
 ## 1.16.14
 - The old drop folder /userdata/xbox360-content is removed when only Xenia Manager's README and empty folders are left in it. If your files are in it, it stays as it is.
 

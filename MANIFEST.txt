@@ -34,6 +34,7 @@ app/xenia_manager/platform.py
 app/xenia_manager/play.py
 app/xenia_manager/playtime.py
 app/xenia_manager/profiles.py
+app/xenia_manager/report.py
 app/xenia_manager/saves.py
 app/xenia_manager/screenshots.py
 app/xenia_manager/shadercache.py

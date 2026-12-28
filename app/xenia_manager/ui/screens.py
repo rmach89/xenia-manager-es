@@ -9,7 +9,7 @@ from typing import Any, Callable, Optional
 
 from .. import autologin, discs, esmenu, fonts, i18n, __version__, content, essync, gamer, library, netplay, onlinedata, patches, play, playtime, profiles, screenshots, shadercache, saves, tomlio, xbox
 from .. import platform as P
-from .core import App, Item, Screen, log, pygame
+from .core import App, Dialog, Item, Screen, log, pygame
 
 REPO_URL = "github.com/rmach89/xenia-manager-es"
 
@@ -100,6 +100,7 @@ class Home(Screen):
                  hint="Xenia Manager's language. Automatic follows the system language set in EmulationStation."),
             Item("What's new", lambda: app.push(WhatsNewScreen(app)),
                  hint="What changed in each version of Xenia Manager."),
+            Item("Send to the developer", lambda: send_log(app), hint=SEND_HINT),
             Item("About & credits", lambda: app.push(AboutScreen(app))),
             Item("Exit", app.quit),
         ]
@@ -108,6 +109,120 @@ class Home(Screen):
             # BUA or HippOS's Content Downloader installed it: uninstalled from there
             self.items.insert(len(self.items) - 1,
                               Item("Uninstall Xenia Manager", lambda: app.push(UninstallScreen(app))))
+
+
+# ---------------------------------------------------------------------------
+# Send to the developer: the logs become an issue on Xenia Manager's GitHub page
+SEND_HINT = "Something wrong in Xenia Manager? Sends your logs. No account needed; you see everything first."
+
+
+def send_log(app: App) -> None:
+    from .. import report
+
+    def checked(ok: bool) -> None:
+        if not ok:
+            app.message("Not available yet", "Sending logs isn't set up yet. Please try again another day.")
+            return
+        app.dialog = Dialog(
+            "Send to the developer",
+            "This is for problems with Xenia Manager itself: installing, updating, title updates and DLC, "
+            "settings, saves, the menus, or a game that doesn't start at all.\n"
+            "A game that crashes, runs slowly or looks wrong is up to Xenia, and can't be fixed here.",
+            [("Next", ask_title), ("Cancel", None)])
+
+    def ask_title() -> None:
+        app.ask_text("Title", "A few words, for example: Title update won't install", got_title,
+                     max_len=70, allowed=str.isprintable, extra=".,'-")
+
+    def got_title(title: str) -> None:
+        if not title.strip():
+            app.message("Nothing was sent", "Give the log a short title.")
+            return
+        app.ask_text("What happened?", "What did you do, and in which game? You can leave this empty.",
+                     lambda what: collect(title, what), max_len=500, allowed=str.isprintable, extra=".,'-")
+
+    def collect(title: str, what: str) -> None:
+        app.task("Collecting the logs", lambda rep: report.message(title, what, report.collect()),
+                 lambda data: app.push(SendLogScreen(app, data)))
+
+    app.task("Checking the connection", lambda rep: report.ready(), checked)
+
+
+class SendLogScreen(Screen):
+    """Everything that will be sent, to read before sending it."""
+    footer = "Up / Down Scroll   L / R Page   A Send   B Cancel"
+
+    def __init__(self, app: App, data: dict):
+        super().__init__(app)
+        from .. import report
+        self.data = data
+        self.text = report.preview(data)
+        self.lines: list[str] = []
+        self.width = 0
+        self.page = 10
+
+    def handle(self, action: str) -> None:
+        from .core import ACCEPT, BACK, DOWN, LEFT, PAGE_DOWN, PAGE_UP, RIGHT, UP
+        last = max(0, len(self.lines) - self.page)
+        if action == BACK:
+            self.app.pop()
+        elif action == ACCEPT or (action == RIGHT and self.scroll >= last):
+            self.app.confirm("Send this log?", "It becomes a public issue on GitHub, where anyone can read it.",
+                             self._send, "Send")
+        elif action in (UP, DOWN):
+            self.scroll = min(last, max(0, self.scroll + (3 if action == DOWN else -3)))
+        elif action in (LEFT, PAGE_UP, RIGHT, PAGE_DOWN):
+            step = self.page - 1 if action in (RIGHT, PAGE_DOWN) else 1 - self.page
+            self.scroll = min(last, max(0, self.scroll + step))
+
+    def _send(self) -> None:
+        from .. import report
+        self.app.task("Sending the log", lambda rep: report.send(self.data), self._sent)
+
+    def _sent(self, res: tuple) -> None:
+        number, url = res
+        self.app.pop()
+        self.app.message("Sent", f"Thank you. Your log is issue #{number}:\n{url}")
+
+    def _layout(self, width: int) -> None:
+        """Break lines to the screen's width (the text is shown exactly as it is sent)."""
+        font, self.width, self.lines = self.app.f_small, width, []
+        for line in self.text.replace("\t", "    ").split("\n"):
+            while line and font.size(line)[0] > width:
+                lo, hi = 1, len(line)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if font.size(line[:mid])[0] <= width:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                space = line.rfind(" ", lo // 2, lo)
+                cut = space + 1 if space > 0 else lo
+                self.lines.append(line[:cut])
+                line = line[cut:]
+            self.lines.append(line)
+
+    def draw_screen(self) -> None:
+        from .core import ACCENT, DIM, TEXT
+        app = self.app
+        s = app.surf
+        W, H = s.get_size()
+        rh = app.row_h
+        app._text(app.f_title, "This is everything that will be sent", TEXT, (40, int(rh * 0.6)), W - 80)
+        app._text(app.f_small, "Logins, gamertags and addresses have been blanked. The issue is public.",
+                  DIM, (42, int(rh * 1.85)), W - 80)
+        if self.width != W - 100:
+            self._layout(W - 100)
+        lh = int(app.f_small.get_height() * 1.15) or 1
+        top, bottom = int(rh * 2.9), int(rh * 1.2)
+        self.page = max(3, (H - top - bottom) // lh)
+        self.scroll = min(self.scroll, max(0, len(self.lines) - self.page))
+        for i, line in enumerate(self.lines[self.scroll:self.scroll + self.page]):
+            if line:
+                s.blit(app.f_small.render(line, True, ACCENT if line.startswith("=====") else TEXT), (42, top + i * lh))
+        end = min(len(self.lines), self.scroll + self.page)
+        app._text(app.f_small, f"{end} / {len(self.lines)}", DIM, (42, H - int(rh * 0.85)))
+        app._text(app.f_small, self.footer, DIM, (W - 40, H - int(rh * 0.85)), right=True)
 
 
 # English names, for a language whose own name this system can't draw yet
@@ -1480,6 +1595,7 @@ class StatusScreen(Screen):
             Item("Profiles", value=lambda: str(P.PROFILES_DIR)),
             Item("Backups", value=lambda: str(P.BACKUP_DIR)),
             Item("Logs", value=lambda: str(P.LOGS_DIR), hint=f"Main log: {P.LOG_FILE.name}"),
+            Item("Send to the developer", lambda: send_log(self.app), hint=SEND_HINT),
         ]
 
 
