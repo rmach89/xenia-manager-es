@@ -34,6 +34,10 @@ def relay() -> str:
     return addr if addr.endswith("/") else addr + "/"
 
 
+# what the title of a report about a test starts with
+TEST_OK, TEST_BAD = "Test (works): ", "Test (not right): "
+
+
 # ---- blanking private details -------------------------------------------------------
 
 def _private_words() -> list[tuple[str, str]]:

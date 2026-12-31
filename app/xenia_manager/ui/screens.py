@@ -118,6 +118,7 @@ SEND_HINT = "Something wrong in Xenia Manager? Sends your logs. No account neede
 
 def send_log(app: App) -> None:
     from .. import report
+    start: list[str] = []           # what the title starts with: a problem or a test
 
     def checked(ok: bool) -> None:
         if not ok:
@@ -128,11 +129,20 @@ def send_log(app: App) -> None:
             "This is for problems with Xenia Manager itself: installing, updating, title updates and DLC, "
             "settings, saves, the menus, or a game that doesn't start at all.\n"
             "A game that crashes, runs slowly or looks wrong is up to Xenia, and can't be fixed here.",
-            [("Next", ask_title), ("Cancel", None)])
+            [("Next", ask_kind), ("Cancel", None)])
 
-    def ask_title() -> None:
-        app.ask_text("Title", "A few words, for example: Title update won't install", got_title,
-                     max_len=70, allowed=str.isprintable, extra=".,'-")
+    def ask_kind() -> None:
+        app.dialog = Dialog(
+            "What is it about?", "Tested something? Hearing that it works helps too.",
+            [("Something is wrong", lambda: ask_title("")),
+             ("I tested it: works", lambda: ask_title(report.TEST_OK)),
+             ("I tested it: not right", lambda: ask_title(report.TEST_BAD))])
+
+    def ask_title(kind: str) -> None:
+        start.append(kind)
+        app.ask_text("Title", "What did you test? A few words." if kind
+                     else "A few words, for example: Title update won't install", got_title,
+                     max_len=62, allowed=str.isprintable, extra=".,'-")
 
     def got_title(title: str) -> None:
         if not title.strip():
@@ -142,7 +152,7 @@ def send_log(app: App) -> None:
                      lambda what: collect(title, what), max_len=500, allowed=str.isprintable, extra=".,'-")
 
     def collect(title: str, what: str) -> None:
-        app.task("Collecting the logs", lambda rep: report.message(title, what, report.collect()),
+        app.task("Collecting the logs", lambda rep: report.message(start[-1] + title.strip(), what, report.collect()),
                  lambda data: app.push(SendLogScreen(app, data)))
 
     app.task("Checking the connection", lambda rep: report.ready(), checked)

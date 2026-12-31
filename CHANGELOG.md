@@ -1,5 +1,8 @@
 # What's new in Xenia Manager
 
+## 1.16.16
+- Send to the developer also takes tests: say that something works, or isn't right, besides reporting a problem.
+
 ## 1.16.15
 - Send to the developer: sends your logs as an issue on Xenia Manager's GitHub page, without an account. Logins, gamertags and addresses are blanked, and you read everything before it's sent.
 

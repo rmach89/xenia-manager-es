@@ -726,7 +726,10 @@ class App:
         shade = pygame.Surface((W, H), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 170))
         s.blit(shade, (0, 0))
-        dw = min(W - 80, int(rh * 18))
+        # as wide as its buttons need, in the language shown
+        labels = [i18n.tr(label) for label, _ in d.buttons]
+        need = sum(self.f_row.size(label)[0] + 56 for label in labels) + 44
+        dw = min(W - 80, max(int(rh * 18), need))
         lines = self._wrap(d.text, self.f_row, dw - 60)[:14]
         dh = int(rh * 2.2 + len(lines) * self.f_row.get_height() * 1.1 + rh * 1.6)
         x, y = (W - dw) // 2, (H - dh) // 2
@@ -755,7 +758,7 @@ class App:
             return
         bx = x + dw - 30
         for i in range(len(d.buttons) - 1, -1, -1):
-            label = d.buttons[i][0]
+            label = labels[i]
             bw = self.f_row.size(label)[0] + 40
             bx -= bw
             pygame.draw.rect(s, ROW_SEL if i == d.sel else ROW, (bx, y + dh - rh * 1.3, bw, rh), border_radius=8)
